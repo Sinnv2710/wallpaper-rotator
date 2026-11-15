@@ -11,13 +11,18 @@ public class RotateJob extends JobService {
         return true;
     }
     @Override public boolean onStopJob(JobParameters p) { return true; }
+    /** Saved interval in minutes (older versions stored whole hours). */
+    static long minutes(Context c) {
+        android.content.SharedPreferences p = Rotator.prefs(c);
+        return p.contains("mins") ? p.getInt("mins", 720) : Math.max(1, p.getInt("hours", 12)) * 60L;
+    }
     /** force=true replaces the job (new interval); force=false only registers it when it is missing. */
     static void schedule(Context c, boolean force) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
         if (!force && js.getPendingJob(1) != null) return;
-        long hours = Math.max(1, Rotator.prefs(c).getInt("hours", 12));
+        long mins = Math.max(JobInfo.getMinPeriodMillis() / 60000L, minutes(c)); // Android never runs periodic jobs more often than every 15 min
         js.schedule(new JobInfo.Builder(1, new ComponentName(c, RotateJob.class))
-            .setPeriodic(hours * 3600000L)
+            .setPeriodic(mins * 60000L)
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED) // Wi-Fi only
             .setPersisted(true).build());
     }

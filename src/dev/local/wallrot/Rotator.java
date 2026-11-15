@@ -40,9 +40,9 @@ final class Rotator {
                 try (InputStream in = open(url); OutputStream out = new FileOutputStream(f)) {
                     byte[] b = new byte[16384]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n);
                 }
-                try (InputStream in = new FileInputStream(f)) {
-                    WallpaperManager.getInstance(c).setStream(in, null, true, WallpaperManager.FLAG_SYSTEM | WallpaperManager.FLAG_LOCK);
-                }
+                String prof = profile(c);
+                applyFile(c, f, prof);
+                p.edit().putString("lastfile", f.getPath()).putString("appliedProf", prof).apply();
             } catch (Throwable t) { f.delete(); throw t; } // never leave a half-downloaded file behind
             int removed = prune(dir, Math.max(1, p.getInt("keep", 1)));
             String s = "Set " + label + " wallpaper " + pick[1] + " (" + (f.length() / 1024) + " KB), removed " + removed + " old";
@@ -53,6 +53,79 @@ final class Rotator {
             prefs(c).edit().putString("last", s + " @ " + new Date()).apply();
             return s;
         }
+    }
+
+    /** "u" = unfolded (inner, near-square screen), "f" = folded (cover screen). Samsung keeps one wallpaper per screen. */
+    static String profile(Context c) {
+        android.graphics.Rect r = c.getSystemService(android.view.WindowManager.class).getMaximumWindowMetrics().getBounds();
+        return (double) Math.min(r.width(), r.height()) / Math.max(r.width(), r.height()) > 0.7 ? "u" : "f";
+    }
+    /** Screen size (narrow x tall) of the screen that is active right now. */
+    static int[] screen(Context c) {
+        android.graphics.Rect r = c.getSystemService(android.view.WindowManager.class).getMaximumWindowMetrics().getBounds();
+        return new int[]{Math.min(r.width(), r.height()), Math.max(r.width(), r.height())};
+    }
+    static String mode(Context c, String prof) { return prefs(c).getString("mode_" + prof, "fit"); }
+
+    /** Apply a downloaded picture to the screen that is active now, using that screen's own mode. */
+    static void applyFile(Context c, File f, String prof) throws IOException {
+        int[] sz = screen(c);
+        File fitted = mode(c, prof).equals("fit") ? fit(c, f, sz[0], sz[1]) : null;
+        try (InputStream in = new FileInputStream(fitted != null ? fitted : f)) {
+            android.graphics.Rect hint = fitted != null ? new android.graphics.Rect(0, 0, sz[0], sz[1]) : null;
+            WallpaperManager.getInstance(c).setStream(in, hint, true, WallpaperManager.FLAG_SYSTEM | WallpaperManager.FLAG_LOCK);
+        } finally { if (fitted != null) fitted.delete(); }
+    }
+
+    /** If the other screen has not got the latest picture yet, apply it now (called when the app opens on that screen). */
+    static boolean applyPending(Context c) {
+        try {
+            SharedPreferences p = prefs(c);
+            String last = p.getString("lastfile", ""), done = p.getString("appliedProf", "");
+            String now = profile(c);
+            if (last.isEmpty() || done.isEmpty() || done.equals(now) || p.getString("doneFor", "").contains(now + last)) return false;
+            File f = new File(last); if (!f.exists()) return false;
+            applyFile(c, f, now);
+            p.edit().putString("doneFor", p.getString("doneFor", "") + now + last).apply();
+            return true;
+        } catch (Throwable t) { return false; }
+    }
+
+    /**
+     * "Fit" mode: show the WHOLE picture on a canvas that has exactly the screen's aspect ratio.
+     * The empty space is filled with a blurred, darkened copy of the same picture. Returns null when the
+     * picture already matches the screen (within 3%), so it can be used as is.
+     */
+    static File fit(Context c, File src, int tw, int th) throws IOException {
+        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+        o.inJustDecodeBounds = true; android.graphics.BitmapFactory.decodeFile(src.getPath(), o);
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null;
+        double ia = (double) o.outWidth / o.outHeight, ta = (double) tw / th;
+        if (Math.abs(ia / ta - 1) < 0.03) return null;
+        o.inJustDecodeBounds = false; o.inSampleSize = 1;
+        while (Math.max(o.outWidth, o.outHeight) / o.inSampleSize > 4096) o.inSampleSize *= 2;
+        android.graphics.Bitmap img = android.graphics.BitmapFactory.decodeFile(src.getPath(), o);
+        if (img == null) return null;
+        android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(tw, th, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas cv = new android.graphics.Canvas(out);
+        android.graphics.Paint pt = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+        // background: the picture scaled to cover the canvas (cropped), blurred by shrinking then enlarging
+        double cover = Math.max((double) tw / img.getWidth(), (double) th / img.getHeight());
+        int bw = (int) Math.ceil(img.getWidth() * cover), bh = (int) Math.ceil(img.getHeight() * cover);
+        android.graphics.Bitmap tiny = android.graphics.Bitmap.createScaledBitmap(img, Math.max(1, bw / 40), Math.max(1, bh / 40), true);
+        cv.drawBitmap(tiny, null, new android.graphics.Rect((tw - bw) / 2, (th - bh) / 2, (tw - bw) / 2 + bw, (th - bh) / 2 + bh), pt);
+        tiny.recycle();
+        cv.drawColor(0x66000000);
+        // foreground: the whole picture, scaled to fit
+        double fitS = Math.min((double) tw / img.getWidth(), (double) th / img.getHeight());
+        int fw = (int) Math.round(img.getWidth() * fitS), fh = (int) Math.round(img.getHeight() * fitS);
+        int l = (tw - fw) / 2, t = (th - fh) / 2;
+        cv.drawBitmap(img, null, new android.graphics.Rect(l, t, l + fw, t + fh), pt);
+        img.recycle();
+        File dst = new File(src.getParentFile(), "fit.jpg");
+        try (OutputStream os = new FileOutputStream(dst)) { out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, os); }
+        out.recycle();
+        return dst;
     }
 
     /** Random pick, skipping oversized files: more than ~25 megapixels, a side over 8000 px, or a file over 15 MB. */
