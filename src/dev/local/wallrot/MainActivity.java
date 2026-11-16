@@ -36,6 +36,8 @@ public class MainActivity extends Activity {
     TextView status;
     int tab = 0;
     Runnable bgRefresh;
+    LinearLayout navBar;
+    boolean fullUi = false; // cover screen shows the compact view unless the user asks for all tabs
 
     int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
     static List<String> terms(String s) { List<String> l = new ArrayList<>(); for (String x : s.split(",")) if (!x.trim().isEmpty()) l.add(x.trim()); return l; }
@@ -89,7 +91,7 @@ public class MainActivity extends Activity {
         if (p.getBoolean("on", false)) RotateJob.schedule(this, false); // self-heal after a force stop
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG);
         body = new FrameLayout(this); root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
-        LinearLayout nav = new LinearLayout(this); nav.setBackgroundColor(0xFF11131A); nav.setPadding(0, dp(6), 0, dp(6));
+        LinearLayout nav = new LinearLayout(this); navBar = nav; nav.setBackgroundColor(0xFF11131A); nav.setPadding(0, dp(6), 0, dp(6));
         String[] names = {"Now", "Mix", "Auto", "History"};
         for (int i = 0; i < 4; i++) {
             final int idx = i; TextView t = text(names[i], 13, MUT); t.setGravity(Gravity.CENTER); t.setPadding(0, dp(12), 0, dp(12));
@@ -104,8 +106,13 @@ public class MainActivity extends Activity {
         show(0);
     }
 
+    @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); fullUi = false; show(tab); }
+
     void show(int i) {
         tab = i; bgRefresh = null; body.removeAllViews();
+        boolean compact = Rotator.profile(this).equals("f") && !fullUi;
+        navBar.setVisibility(compact ? View.GONE : View.VISIBLE);
+        if (compact) { buildCover(); return; }
         for (int k = 0; k < 4; k++) { navs[k].setTextColor(k == i ? AC2 : MUT); navs[k].setTypeface(null, k == i ? Typeface.BOLD : Typeface.NORMAL); }
         LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(12), dp(16), dp(24));
         String[][] heads = {{"Now", "Both screens at a glance"}, {"Mix", "Pick a mood, not keywords"}, {"Auto", "When and how it changes"}, {"History", "Tap a picture for options"}};
@@ -128,6 +135,7 @@ public class MainActivity extends Activity {
         live.addView(row);
         live.addView(text("The other screen updates the next time the app opens on it.", 11, MUT));
         col.addView(live);
+        buildDeck(col);
         LinearLayout btns = new LinearLayout(this);
         Button shuffle = button("Shuffle now", true);
         Button pin = button(p.getBoolean("pinned", false) ? "Unpin" : "Pin this", false);
@@ -143,6 +151,70 @@ public class MainActivity extends Activity {
         }
         col.addView(stats);
         col.addView(status); status.setText("Last: " + p.getString("last", "never"));
+    }
+
+    // ---------- Deck (Now) ----------
+    float downX;
+    void buildDeck(LinearLayout col) {
+        List<File> q = Rotator.queue(this);
+        LinearLayout dc = card("Up next: swipe right to use, left to skip");
+        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER); row.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < 3; i++) {
+            ImageView iv = preview(i < q.size() ? q.get(i) : null, i == 0 ? 112 : 92, i == 0 ? 168 : 138);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) iv.getLayoutParams(); lp.setMargins(dp(5), 0, dp(5), 0);
+            iv.setAlpha(i == 0 ? 1f : 0.7f); row.addView(iv);
+        }
+        dc.addView(row);
+        if (q.isEmpty()) dc.addView(text("Filling the deck...", 11, MUT));
+        row.setOnTouchListener((v, ev) -> {
+            if (ev.getAction() == android.view.MotionEvent.ACTION_DOWN) { downX = ev.getX(); return true; }
+            if (ev.getAction() == android.view.MotionEvent.ACTION_UP && !Rotator.queue(this).isEmpty()) {
+                float dx = ev.getX() - downX;
+                if (dx > dp(70)) useNext(); else if (dx < -dp(70)) skipNext();
+            }
+            return true;
+        });
+        LinearLayout bt = new LinearLayout(this);
+        Button skip = button("Skip", false), use = button("Use this", false);
+        bt.addView(skip); bt.addView(use); dc.addView(bt);
+        skip.setOnClickListener(v -> skipNext()); use.setOnClickListener(v -> useNext());
+        col.addView(dc);
+        if (q.size() < 3) {
+            final int before = q.size(); final android.content.Context app = getApplicationContext();
+            new Thread(() -> { Rotator.refillQueue(app); if (Rotator.queue(app).size() > before) runOnUiThread(() -> { if (tab == 0 && !isDestroyed()) show(0); }); }).start();
+        }
+    }
+    void useNext() {
+        final android.content.Context app = getApplicationContext();
+        if (status != null) status.setText("Setting...");
+        new Thread(() -> { String r = Rotator.run(app); runOnUiThread(() -> { if (!isDestroyed()) { show(tab); if (status != null) status.setText(r); } }); }).start();
+    }
+    void skipNext() {
+        final android.content.Context app = getApplicationContext();
+        Rotator.skipNext(app);
+        show(tab);
+        new Thread(() -> { Rotator.refillQueue(app); runOnUiThread(() -> { if (!isDestroyed()) show(tab); }); }).start();
+    }
+
+    // ---------- Cover screen: one big preview, three buttons ----------
+    void buildCover() {
+        LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(12), dp(10), dp(12), dp(10));
+        File cur = new File(getFilesDir(), "thumb_f.jpg");
+        ImageView big = preview(cur, 100, 100); big.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
+        col.addView(big);
+        TextView st = text(p.getString("last", ""), 10, MUT); st.setMaxLines(2); st.setPadding(0, dp(4), 0, dp(2)); col.addView(st);
+        Button shuffle = button("Shuffle", true); ((LinearLayout.LayoutParams) shuffle.getLayoutParams()).width = -1; ((LinearLayout.LayoutParams) shuffle.getLayoutParams()).weight = 0; col.addView(shuffle);
+        LinearLayout row = new LinearLayout(this); Button keep = button("Keep", false), skip = button("Skip", false); row.addView(keep); row.addView(skip); col.addView(row);
+        Button more = button("All settings", false); ((LinearLayout.LayoutParams) more.getLayoutParams()).width = -1; ((LinearLayout.LayoutParams) more.getLayoutParams()).weight = 0; more.setTextSize(12); col.addView(more);
+        shuffle.setOnClickListener(v -> { st.setText("Setting..."); useNext(); });
+        skip.setOnClickListener(v -> { st.setText("Setting..."); final String old = p.getString("lastfile", ""); final android.content.Context app = getApplicationContext();
+            new Thread(() -> { String r = Rotator.run(app); File of = new File(old);
+                if (!old.isEmpty() && !Rotator.favs(app).contains(of.getName()) && !of.getPath().equals(p.getString("lastfile", ""))) of.delete();
+                runOnUiThread(() -> { if (!isDestroyed()) show(tab); }); }).start(); });
+        keep.setOnClickListener(v -> { String lf = p.getString("lastfile", ""); if (lf.isEmpty()) return;
+            String n = new File(lf).getName(); if (!Rotator.favs(this).contains(n)) Rotator.toggleFav(this, n); keep.setText("Kept ★"); });
+        more.setOnClickListener(v -> { fullUi = true; show(tab); });
+        body.addView(col, new FrameLayout.LayoutParams(-1, -1));
     }
 
     // ---------- Mix ----------
@@ -224,6 +296,12 @@ public class MainActivity extends Activity {
         LinearLayout rc = card("Rules");
         toggle("Use mobile data", "wifiOnly", false, true, rc, this::rescheduleIfOn);
         toggle("Only when charging", "charging", false, false, rc, this::rescheduleIfOn);
+        toggle("Change when I fold or unfold (keeps a small notification)", "foldTrigger", false, false, rc, () -> {
+            if (p.getBoolean("foldTrigger", false) && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
+            FoldWatcher.sync(this);
+        });
+        toggle("A new picture for each screen", "perScreen", true, false, rc, null);
         col.addView(rc);
         LinearLayout sc = card("How the picture fits each screen");
         for (String pf : new String[]{"f", "u"}) {

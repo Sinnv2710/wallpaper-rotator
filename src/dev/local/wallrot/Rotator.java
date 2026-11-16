@@ -13,44 +13,82 @@ final class Rotator {
     static final String UA = "WallpaperRotator/1.0";
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("p", 0); }
 
-    /** Download one wallpaper, apply it, delete older ones. Blocking: call off the main thread. Returns a status line. */
+    /** Pick a picture with the current settings and download it into `dir`. Returns {path, label, resolution}. Blocking. */
+    static String[] fetch(Context c, File dir) throws Exception {
+        SharedPreferences p = prefs(c);
+        String label; String[] pick;
+        String link = p.getString("url", "").trim();
+        String minRes = p.getString("res2", "2560x1440").trim();
+        if (!link.isEmpty()) {
+            pick = fromLink(link); label = "your link";
+        } else {
+            List<String> terms = new ArrayList<>();
+            for (String q : p.getString("q", "anime,video game").split(",")) if (!q.trim().isEmpty()) terms.add(q.trim());
+            if (terms.isEmpty()) terms.add("anime");
+            String q = terms.get(new Random().nextInt(terms.size()));
+            label = "'" + q + "'";
+            pick = null; String used = "", errs = "";
+            boolean cover = profile(c).equals("f"); int[] sz = screen(c);
+            for (String src : Sources.enabled(c)) {
+                try { pick = Sources.pick(src, q, cover, sz, minRes); } catch (Exception e) { pick = null; errs += " " + src + ":" + e; }
+                if (pick != null) { used = src; break; }
+            }
+            if (pick == null) throw new IOException("No results for: " + q + " (sources: " + p.getString("src", Sources.DEFAULT) + ")" + errs);
+            label += " from " + used + (pick.length > 2 && pick[2].equals("tall") ? " (tall)" : "");
+        }
+        String url = pick[0];
+        dir.mkdirs();
+        File f = new File(dir, System.currentTimeMillis() + url.substring(url.lastIndexOf('.')));
+        try (InputStream in = open(url); OutputStream out = new FileOutputStream(f)) {
+            byte[] b = new byte[16384]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n);
+        } catch (Throwable t) { f.delete(); throw t; } // never leave a half-downloaded file behind
+        p.edit().putString("lab_" + f.getName(), label + "|" + pick[1]).apply();
+        return new String[]{f.getPath(), label, pick[1]};
+    }
+
+    /** Pictures waiting in the deck, next one first. */
+    static File queueDir(Context c) { return new File(c.getFilesDir(), "queue"); }
+    static List<File> queue(Context c) {
+        File[] fs = queueDir(c).listFiles(); if (fs == null) return new ArrayList<>();
+        Arrays.sort(fs, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+        return new ArrayList<>(Arrays.asList(fs));
+    }
+    static synchronized void refillQueue(Context c) {
+        try {
+            if (prefs(c).getBoolean("wifiOnly", false) && ((android.net.ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE)).isActiveNetworkMetered()) return;
+            for (int guard = 0; queue(c).size() < 3 && guard < 5; guard++) fetch(c, queueDir(c));
+        } catch (Throwable ignored) { }
+    }
+    /** Throw the next picture of the deck away. */
+    static void skipNext(Context c) {
+        List<File> q = queue(c);
+        if (!q.isEmpty()) { prefs(c).edit().remove("lab_" + q.get(0).getName()).apply(); q.get(0).delete(); }
+    }
+
+    /** Apply the next picture (from the deck when there is one, else download), delete older ones. Blocking: call off the main thread. Returns a status line. */
     static String run(Context c) {
         try {
             SharedPreferences p = prefs(c);
-            String label; String[] pick;
-            String link = p.getString("url", "").trim();
-            String minRes = p.getString("res2", "2560x1440").trim();
-            if (!link.isEmpty()) {
-                pick = fromLink(link); label = "your link";
-            } else {
-                List<String> terms = new ArrayList<>();
-                for (String q : p.getString("q", "anime,video game").split(",")) if (!q.trim().isEmpty()) terms.add(q.trim());
-                if (terms.isEmpty()) terms.add("anime");
-                String q = terms.get(new Random().nextInt(terms.size()));
-                label = "'" + q + "'";
-                pick = null; String used = "", errs = "";
-                boolean cover = profile(c).equals("f"); int[] sz = screen(c);
-                for (String src : Sources.enabled(c)) {
-                    try { pick = Sources.pick(src, q, cover, sz, minRes); } catch (Exception e) { pick = null; errs += " " + src + ":" + e; }
-                    if (pick != null) { used = src; break; }
-                }
-                if (pick == null) return "No results for: " + q + " (sources: " + p.getString("src", Sources.DEFAULT) + ")" + errs;
-                label += " from " + used + (pick.length > 2 && pick[2].equals("tall") ? " (tall)" : "");
-            }
-            String url = pick[0];
             File dir = new File(c.getFilesDir(), "wp"); dir.mkdirs();
-            File f = new File(dir, System.currentTimeMillis() + url.substring(url.lastIndexOf('.')));
-            try {
-                try (InputStream in = open(url); OutputStream out = new FileOutputStream(f)) {
-                    byte[] b = new byte[16384]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n);
-                }
-                String prof = profile(c);
-                applyFile(c, f, prof);
-                p.edit().putString("lastfile", f.getPath()).putString("appliedProf", prof).apply();
-            } catch (Throwable t) { f.delete(); throw t; } // never leave a half-downloaded file behind
+            File f; String info;
+            List<File> q = queue(c);
+            if (!q.isEmpty()) {
+                File head = q.get(0); f = new File(dir, head.getName());
+                if (!head.renameTo(f)) f = head;
+                f.setLastModified(System.currentTimeMillis());
+                info = p.getString("lab_" + head.getName(), "a queued picture|?");
+            } else {
+                String[] r = fetch(c, dir); f = new File(r[0]); info = r[1] + "|" + r[2];
+            }
+            String prof = profile(c);
+            applyFile(c, f, prof);
+            p.edit().putString("lastfile", f.getPath()).putString("appliedProf", prof).apply();
             int removed = prune(dir, Math.max(1, p.getInt("keep", 5)), favs(c));
-            String s = "Set " + label + " wallpaper " + pick[1] + " (" + (f.length() / 1024) + " KB), removed " + removed + " old";
+            String[] li = info.split("\\|", 2);
+            String s = "Set " + li[0] + " wallpaper " + (li.length > 1 ? li[1] : "?") + " (" + (f.length() / 1024) + " KB), removed " + removed + " old";
             p.edit().putString("last", s + " @ " + new Date()).apply();
+            final Context app = c.getApplicationContext();
+            new Thread(() -> refillQueue(app)).start();
             return s;
         } catch (Throwable t) {
             String s = "Failed: " + t;
@@ -85,7 +123,7 @@ final class Rotator {
     /** Small preview of what the given screen ("u" or "f") shows now, for the Now tab. */
     static void saveThumb(Context c, File f, String prof) {
         try {
-            android.graphics.Bitmap b = thumb(f, 420);
+            android.graphics.Bitmap b = thumb(f, 900);
             if (b == null) return;
             try (OutputStream os = new FileOutputStream(new File(c.getFilesDir(), "thumb_" + prof + ".jpg"))) { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, os); }
             b.recycle();
