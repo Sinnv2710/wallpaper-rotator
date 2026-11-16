@@ -154,7 +154,7 @@ public class MainActivity extends Activity {
     }
 
     // ---------- Deck (Now) ----------
-    float downX;
+    float downX; boolean touching; volatile boolean refilling;
     void buildDeck(LinearLayout col) {
         List<File> q = Rotator.queue(this);
         LinearLayout dc = card("Up next: swipe right to use, left to skip");
@@ -167,10 +167,22 @@ public class MainActivity extends Activity {
         dc.addView(row);
         if (q.isEmpty()) dc.addView(text("Filling the deck...", 11, MUT));
         row.setOnTouchListener((v, ev) -> {
-            if (ev.getAction() == android.view.MotionEvent.ACTION_DOWN) { downX = ev.getX(); return true; }
-            if (ev.getAction() == android.view.MotionEvent.ACTION_UP && !Rotator.queue(this).isEmpty()) {
-                float dx = ev.getX() - downX;
-                if (dx > dp(70)) useNext(); else if (dx < -dp(70)) skipNext();
+            if (Rotator.queue(this).isEmpty()) return true;
+            View front = ((LinearLayout) v).getChildAt(0);
+            switch (ev.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    touching = true; downX = ev.getX(); v.getParent().requestDisallowInterceptTouchEvent(true); return true; // the ScrollView must not steal a sideways drag
+                case android.view.MotionEvent.ACTION_MOVE: {
+                    float dx = ev.getX() - downX; front.setTranslationX(dx); front.setRotation(dx / dp(20)); front.setAlpha(1f - Math.min(0.5f, Math.abs(dx) / dp(400)));
+                    return true; }
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL: {
+                    touching = false;
+                    float dx = ev.getX() - downX; boolean go = ev.getActionMasked() == android.view.MotionEvent.ACTION_UP && Math.abs(dx) > dp(50);
+                    if (!go) { front.animate().translationX(0).rotation(0).alpha(1f).setDuration(150).start(); return true; }
+                    final boolean right = dx > 0;
+                    front.animate().translationX(right ? dp(500) : -dp(500)).alpha(0f).setDuration(150).withEndAction(() -> { if (right) useNext(); else skipNext(); }).start();
+                    return true; }
             }
             return true;
         });
@@ -179,10 +191,14 @@ public class MainActivity extends Activity {
         bt.addView(skip); bt.addView(use); dc.addView(bt);
         skip.setOnClickListener(v -> skipNext()); use.setOnClickListener(v -> useNext());
         col.addView(dc);
-        if (q.size() < 3) {
-            final int before = q.size(); final android.content.Context app = getApplicationContext();
-            new Thread(() -> { Rotator.refillQueue(app); if (Rotator.queue(app).size() > before) runOnUiThread(() -> { if (tab == 0 && !isDestroyed()) show(0); }); }).start();
-        }
+        if (q.size() < 3) refillDeck();
+    }
+    /** Top the deck up in the background; redraw only when something arrived and no finger is on the deck. */
+    void refillDeck() {
+        if (refilling) return; refilling = true;
+        final int before = Rotator.queue(this).size(); final android.content.Context app = getApplicationContext();
+        new Thread(() -> { Rotator.refillQueue(app); refilling = false;
+            if (Rotator.queue(app).size() > before) runOnUiThread(() -> { if (tab == 0 && !isDestroyed() && !touching) show(0); }); }).start();
     }
     void useNext() {
         final android.content.Context app = getApplicationContext();
@@ -190,10 +206,9 @@ public class MainActivity extends Activity {
         new Thread(() -> { String r = Rotator.run(app); runOnUiThread(() -> { if (!isDestroyed()) { show(tab); if (status != null) status.setText(r); } }); }).start();
     }
     void skipNext() {
-        final android.content.Context app = getApplicationContext();
-        Rotator.skipNext(app);
+        Rotator.skipNext(getApplicationContext());
         show(tab);
-        new Thread(() -> { Rotator.refillQueue(app); runOnUiThread(() -> { if (!isDestroyed()) show(tab); }); }).start();
+        refillDeck();
     }
 
     // ---------- Cover screen: one big preview, three buttons ----------
