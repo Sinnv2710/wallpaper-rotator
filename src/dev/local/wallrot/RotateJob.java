@@ -23,7 +23,7 @@ public class RotateJob extends JobService {
         long mins = Math.max(JobInfo.getMinPeriodMillis() / 60000L, minutes(c)); // Android never runs periodic jobs more often than every 15 min
         js.schedule(new JobInfo.Builder(1, new ComponentName(c, RotateJob.class))
             .setPeriodic(mins * 60000L)
-            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED) // Wi-Fi only
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY) // Wi-Fi or mobile data
             .setPersisted(true).build());
     }
 }

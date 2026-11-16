@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
         EditText link = new EditText(this); link.setHint("https://wallhaven.cc/search?q=..."); link.setSingleLine(true); link.setText(p.getString("url", "")); root.addView(link);
         root.addView(label("Minimum resolution for topics (2560x1440 = 2K, 3840x2160 = 4K; your inner screen is 2184x1968)"));
         EditText res = new EditText(this); res.setSingleLine(true); res.setText(p.getString("res2", "2560x1440")); root.addView(res);
-        root.addView(label("Change every (Wi-Fi only, minimum 15 minutes)"));
+        root.addView(label("Change every (Wi-Fi or mobile data, minimum 15 minutes)"));
         boolean inMin = p.getBoolean("inMin", false);
         long m0 = RotateJob.minutes(this);
         EditText hrs = new EditText(this); hrs.setInputType(InputType.TYPE_CLASS_NUMBER); hrs.setText(String.valueOf(inMin ? m0 : Math.max(1, m0 / 60))); root.addView(hrs);
@@ -89,7 +89,7 @@ public class MainActivity extends Activity {
             .putString("res2", res.getText().toString().trim().isEmpty() ? "2560x1440" : res.getText().toString().trim())
             .putInt("mins", intervalMin(p, hrs)).putInt("keep", num(keep, 1)).apply();
         Runnable resched = () -> { if (p.getBoolean("on", false)) RotateJob.schedule(this, true); };
-        save.setOnClickListener(v -> { store.run(); p.edit().putBoolean("on", true).apply(); RotateJob.schedule(this, true); long mm = Math.max(15, RotateJob.minutes(this)); status.setText("Scheduled every " + (mm % 60 == 0 ? (mm / 60) + " h" : mm + " min") + " on Wi-Fi" + (RotateJob.minutes(this) < 15 ? " (Android minimum is 15 min)" : "") + ". Next run after " + new java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.US).format(new Date(System.currentTimeMillis() + mm * 60000L)) + " (Android may delay it)"); });
+        save.setOnClickListener(v -> { store.run(); p.edit().putBoolean("on", true).apply(); RotateJob.schedule(this, true); long mm = Math.max(15, RotateJob.minutes(this)); status.setText("Scheduled every " + (mm % 60 == 0 ? (mm / 60) + " h" : mm + " min") + " (Wi-Fi or mobile data)" + (RotateJob.minutes(this) < 15 ? " (Android minimum is 15 min)" : "") + ". Next run after " + new java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.US).format(new Date(System.currentTimeMillis() + mm * 60000L)) + " (Android may delay it)"); });
         off.setOnClickListener(v -> { p.edit().putBoolean("on", false).apply(); getSystemService(JobScheduler.class).cancelAll(); status.setText("Stopped"); });
         now.setOnClickListener(v -> { store.run(); resched.run(); status.setText("Downloading..."); final android.content.Context app = getApplicationContext(); new Thread(() -> { String r = Rotator.run(app); runOnUiThread(() -> { if (!isDestroyed()) status.setText(r); }); }).start(); });
         Button bg = new Button(this); bg.setAllCaps(false);
