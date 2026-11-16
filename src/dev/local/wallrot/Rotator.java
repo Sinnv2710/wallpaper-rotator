@@ -35,7 +35,7 @@ final class Rotator {
                     if (pick != null) { used = src; break; }
                 }
                 if (pick == null) return "No results for: " + q + " (sources: " + p.getString("src", Sources.DEFAULT) + ")" + errs;
-                label += " from " + used + " [on: " + p.getString("src", Sources.DEFAULT) + "]" + (pick.length > 2 && pick[2].equals("tall") ? " (tall)" : "");
+                label += " from " + used + (pick.length > 2 && pick[2].equals("tall") ? " (tall)" : "");
             }
             String url = pick[0];
             File dir = new File(c.getFilesDir(), "wp"); dir.mkdirs();
@@ -48,7 +48,7 @@ final class Rotator {
                 applyFile(c, f, prof);
                 p.edit().putString("lastfile", f.getPath()).putString("appliedProf", prof).apply();
             } catch (Throwable t) { f.delete(); throw t; } // never leave a half-downloaded file behind
-            int removed = prune(dir, Math.max(1, p.getInt("keep", 1)));
+            int removed = prune(dir, Math.max(1, p.getInt("keep", 5)), favs(c));
             String s = "Set " + label + " wallpaper " + pick[1] + " (" + (f.length() / 1024) + " KB), removed " + removed + " old";
             p.edit().putString("last", s + " @ " + new Date()).apply();
             return s;
@@ -79,6 +79,36 @@ final class Rotator {
             android.graphics.Rect hint = fitted != null ? new android.graphics.Rect(0, 0, sz[0], sz[1]) : null;
             WallpaperManager.getInstance(c).setStream(in, hint, true, WallpaperManager.FLAG_SYSTEM | WallpaperManager.FLAG_LOCK);
         } finally { if (fitted != null) fitted.delete(); }
+        saveThumb(c, f, prof);
+    }
+
+    /** Small preview of what the given screen ("u" or "f") shows now, for the Now tab. */
+    static void saveThumb(Context c, File f, String prof) {
+        try {
+            android.graphics.Bitmap b = thumb(f, 420);
+            if (b == null) return;
+            try (OutputStream os = new FileOutputStream(new File(c.getFilesDir(), "thumb_" + prof + ".jpg"))) { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, os); }
+            b.recycle();
+        } catch (Throwable ignored) { }
+    }
+    static android.graphics.Bitmap thumb(File f, int maxPx) {
+        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+        o.inJustDecodeBounds = true; android.graphics.BitmapFactory.decodeFile(f.getPath(), o);
+        if (o.outWidth <= 0) return null;
+        o.inJustDecodeBounds = false; o.inSampleSize = 1;
+        while (Math.max(o.outWidth, o.outHeight) / (o.inSampleSize * 2) >= maxPx) o.inSampleSize *= 2;
+        return android.graphics.BitmapFactory.decodeFile(f.getPath(), o);
+    }
+    static Set<String> favs(Context c) { return new HashSet<>(prefs(c).getStringSet("fav", new HashSet<>())); }
+    static void toggleFav(Context c, String name) {
+        Set<String> s = favs(c); if (!s.remove(name)) s.add(name);
+        prefs(c).edit().putStringSet("fav", s).apply();
+    }
+    /** Pictures kept on disk, newest first. */
+    static List<File> history(Context c) {
+        File[] fs = new File(c.getFilesDir(), "wp").listFiles(); if (fs == null) return new ArrayList<>();
+        Arrays.sort(fs, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        return new ArrayList<>(Arrays.asList(fs));
     }
 
     /** If the other screen has not got the latest picture yet, apply it now (called when the app opens on that screen). */
@@ -174,10 +204,10 @@ final class Rotator {
     }
 
     /** Keep the newest `keep` files, delete the rest. */
-    static int prune(File dir, int keep) {
+    static int prune(File dir, int keep, Set<String> fav) {
         File[] fs = dir.listFiles(); if (fs == null) return 0;
         Arrays.sort(fs, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-        int n = 0; for (int i = keep; i < fs.length; i++) if (fs[i].delete()) n++;
+        int n = 0; for (int i = keep; i < fs.length; i++) if (!fav.contains(fs[i].getName()) && fs[i].delete()) n++;
         return n;
     }
     static InputStream open(String u) throws IOException {

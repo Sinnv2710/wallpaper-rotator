@@ -14,7 +14,7 @@ final class Sources {
 
     static List<String> enabled(Context c) {
         List<String> l = new ArrayList<>();
-        for (String s : Rotator.prefs(c).getString("src", DEFAULT).split(",")) if (!s.trim().isEmpty()) l.add(s.trim());
+        for (String s : Rotator.prefs(c).getString("src", DEFAULT).split(",")) if (Arrays.asList(ALL).contains(s.trim())) l.add(s.trim()); // ignore removed sources
         if (l.isEmpty()) l.add("wallhaven");
         Collections.shuffle(l);
         return l;

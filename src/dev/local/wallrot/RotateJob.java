@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 public class RotateJob extends JobService {
     @Override public boolean onStartJob(JobParameters p) {
+        if (Rotator.prefs(this).getBoolean("pinned", false)) return false; // user pinned the current picture
         new Thread(() -> { String r = Rotator.run(this); android.util.Log.w("WR", r); jobFinished(p, r.startsWith("Failed")); }).start();
         return true;
     }
@@ -23,7 +24,8 @@ public class RotateJob extends JobService {
         long mins = Math.max(JobInfo.getMinPeriodMillis() / 60000L, minutes(c)); // Android never runs periodic jobs more often than every 15 min
         js.schedule(new JobInfo.Builder(1, new ComponentName(c, RotateJob.class))
             .setPeriodic(mins * 60000L)
-            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY) // Wi-Fi or mobile data
+            .setRequiredNetworkType(Rotator.prefs(c).getBoolean("wifiOnly", false) ? JobInfo.NETWORK_TYPE_UNMETERED : JobInfo.NETWORK_TYPE_ANY)
+            .setRequiresCharging(Rotator.prefs(c).getBoolean("charging", false))
             .setPersisted(true).build());
     }
 }

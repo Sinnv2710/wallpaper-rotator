@@ -1,119 +1,284 @@
 package dev.local.wallrot;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.job.JobScheduler;
 import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
 import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
 import android.view.WindowInsets;
 import android.widget.*;
+import java.io.File;
 import java.util.*;
-public class MainActivity extends Activity {
-    static final String[] SUGGEST = {
-        "anime", "video game", "cyberpunk", "genshin impact", "elden ring", "league of legends",
-        "valorant", "studio ghibli", "one piece", "naruto", "demon slayer", "jujutsu kaisen",
-        "attack on titan", "mecha", "fantasy", "pixel art", "minimalist", "space", "landscape",
-        "city night", "cars", "samurai", "dragon", "nature"};
-    int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
-    TextView label(String t) { TextView v = new TextView(this); v.setText(t); v.setPadding(0, dp(10), 0, 0); return v; }
-    static List<String> terms(String s) { List<String> l = new ArrayList<>(); for (String x : s.split(",")) if (!x.trim().isEmpty()) l.add(x.trim()); return l; }
-    Runnable bgRefresh;
- @Override protected void onResume() { super.onResume(); new Thread(() -> { Rotator.applyPending(getApplicationContext()); }).start(); if (bgRefresh != null) bgRefresh.run(); }
- @Override protected void onCreate(Bundle b) {
-        super.onCreate(b);
-        SharedPreferences p = Rotator.prefs(this);
-        if (p.getBoolean("on", false)) RotateJob.schedule(this, false); // self-heal after a force stop
-        int d = dp(16);
-        LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(d, d, d, d);
-        ScrollView sv = new ScrollView(this); sv.addView(root);
-        // Android 15 draws the app under the status bar and action bar: push the content below them.
-        TypedValue tv = new TypedValue(); getTheme().resolveAttribute(android.R.attr.actionBarSize, tv, true);
-        int bar = TypedValue.complexToDimensionPixelSize(tv.data, getResources().getDisplayMetrics());
-        sv.setOnApplyWindowInsetsListener((v, ins) -> {
-            android.graphics.Insets s = ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            root.setPadding(d + s.left, bar + s.top + d, d + s.right, d + s.bottom);
-            return WindowInsets.CONSUMED;
-        });
 
-        TextView title = new TextView(this); title.setText("Wallpaper Rotator"); title.setTextSize(22); root.addView(title);
-        root.addView(label("Topics (comma separated, safe-for-work only). Tap a suggestion to add or remove it."));
-        EditText q = new EditText(this); q.setText(p.getString("q", "anime,video game")); root.addView(q);
-        GridLayout grid = new GridLayout(this); grid.setColumnCount(4); root.addView(grid);
-        for (String s : SUGGEST) {
-            Button bt = new Button(this); bt.setText(s); bt.setAllCaps(false); bt.setTextSize(12); bt.setMinHeight(0); bt.setMinimumHeight(dp(40));
+/** "Shuffle Deck" UI: four tabs (Now, Mix, Auto, History), dark theme, built in code (no XML, no libraries). */
+public class MainActivity extends Activity {
+    static final int BG = 0xFF0E0F14, CARD = 0xFF171923, LINE = 0xFF262A38, TX = 0xFFE9EBF3, MUT = 0xFF8D93A8, AC = 0xFF8B7BFF, AC2 = 0xFFFF7AB8, OK = 0xFF4FE3A1;
+    static final String[] SUGGEST = {"anime", "video game", "cyberpunk", "genshin impact", "elden ring", "league of legends",
+        "valorant", "studio ghibli", "one piece", "naruto", "demon slayer", "jujutsu kaisen", "attack on titan", "mecha",
+        "fantasy", "pixel art", "minimalist", "space", "landscape", "city night", "cars", "samurai", "dragon", "nature"};
+    static final String[][] MOODS = {
+        {"Neon night", "cyberpunk, neon city, synthwave", "#ff2d95", "#3a0ca3"},
+        {"Calm sea", "ocean, beach, sunset", "#2de2e6", "#133b8a"},
+        {"Epic fantasy", "fantasy, dragon, elden ring", "#ff9a5b", "#c1121f"},
+        {"Quiet nature", "nature, forest, mountain", "#74c69d", "#1b4332"},
+        {"Minimal", "minimalist, abstract", "#8d99ae", "#2b2d42"},
+        {"Anime pop", "anime, genshin impact, studio ghibli", "#4cc9f0", "#7209b7"}};
+
+    SharedPreferences p;
+    FrameLayout body;
+    TextView[] navs = new TextView[4];
+    TextView status;
+    int tab = 0;
+    Runnable bgRefresh;
+
+    int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
+    static List<String> terms(String s) { List<String> l = new ArrayList<>(); for (String x : s.split(",")) if (!x.trim().isEmpty()) l.add(x.trim()); return l; }
+
+    GradientDrawable shape(int color, int radiusDp) { GradientDrawable g = new GradientDrawable(); g.setColor(color); g.setCornerRadius(dp(radiusDp)); return g; }
+    GradientDrawable grad(String a, String b) { GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{Color.parseColor(a), Color.parseColor(b)}); g.setCornerRadius(dp(14)); return g; }
+    TextView text(String t, int sp, int color) { TextView v = new TextView(this); v.setText(t); v.setTextSize(sp); v.setTextColor(color); return v; }
+    LinearLayout card(String title) {
+        LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setPadding(dp(14), dp(12), dp(14), dp(12));
+        c.setBackground(shape(CARD, 18));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, dp(6), 0, dp(6)); c.setLayoutParams(lp);
+        if (title != null) { TextView h = text(title.toUpperCase(Locale.US), 11, MUT); h.setLetterSpacing(0.08f); h.setPadding(0, 0, 0, dp(8)); c.addView(h); }
+        return c;
+    }
+    Button button(String t, boolean primary) {
+        Button b = new Button(this); b.setAllCaps(false); b.setText(t); b.setTextColor(Color.WHITE); b.setTypeface(null, primary ? Typeface.BOLD : Typeface.NORMAL);
+        b.setBackground(primary ? grad("#8b7bff", "#ff7ab8") : shape(0xFF1F2230, 14));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(52), 1f); lp.setMargins(dp(3), dp(4), dp(3), dp(4)); b.setLayoutParams(lp);
+        return b;
+    }
+    TextView chip(String t, boolean on) {
+        TextView c = text(t, 12, Color.WHITE); c.setPadding(dp(11), dp(6), dp(11), dp(6)); c.setBackground(shape(on ? AC : 0xFF1F2230, 20)); return c;
+    }
+    Switch toggle(String label, String key, boolean def, boolean invert, LinearLayout parent, Runnable after) {
+        Switch s = new Switch(this); s.setText(label); s.setTextColor(TX); s.setTextSize(14); s.setPadding(0, dp(8), 0, dp(8));
+        s.setChecked(invert ? !p.getBoolean(key, def) : p.getBoolean(key, def));
+        s.setOnCheckedChangeListener((v, on) -> { p.edit().putBoolean(key, invert ? !on : on).apply(); if (after != null) after.run(); });
+        parent.addView(s); return s;
+    }
+    EditText field(String hint, String val, boolean number) {
+        EditText e = new EditText(this); e.setHint(hint); e.setText(val); e.setTextColor(TX); e.setHintTextColor(MUT); e.setSingleLine(true);
+        if (number) e.setInputType(InputType.TYPE_CLASS_NUMBER);
+        return e;
+    }
+    ImageView preview(File f, int wDp, int hDp) {
+        ImageView iv = new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        iv.setLayoutParams(new LinearLayout.LayoutParams(dp(wDp), dp(hDp)));
+        android.graphics.Bitmap b = f != null && f.exists() ? Rotator.thumb(f, 420) : null;
+        if (b != null) iv.setImageBitmap(b); else iv.setBackground(grad("#1b1f4a", "#5b4bff"));
+        iv.setClipToOutline(true); iv.setBackground(iv.getBackground() == null ? shape(CARD, 12) : iv.getBackground());
+        return iv;
+    }
+    void rescheduleIfOn() { if (p.getBoolean("on", false)) RotateJob.schedule(this, true); }
+
+    @Override protected void onResume() { super.onResume(); new Thread(() -> Rotator.applyPending(getApplicationContext())).start(); if (bgRefresh != null) bgRefresh.run(); }
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        if (getActionBar() != null) getActionBar().hide();
+        p = Rotator.prefs(this);
+        if (p.getBoolean("on", false)) RotateJob.schedule(this, false); // self-heal after a force stop
+        LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(BG);
+        body = new FrameLayout(this); root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
+        LinearLayout nav = new LinearLayout(this); nav.setBackgroundColor(0xFF11131A); nav.setPadding(0, dp(6), 0, dp(6));
+        String[] names = {"Now", "Mix", "Auto", "History"};
+        for (int i = 0; i < 4; i++) {
+            final int idx = i; TextView t = text(names[i], 13, MUT); t.setGravity(Gravity.CENTER); t.setPadding(0, dp(12), 0, dp(12));
+            t.setOnClickListener(v -> show(idx)); nav.addView(t, new LinearLayout.LayoutParams(0, -2, 1f)); navs[i] = t;
+        }
+        root.addView(nav, new LinearLayout.LayoutParams(-1, -2));
+        root.setOnApplyWindowInsetsListener((v, ins) -> {
+            android.graphics.Insets s = ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            v.setPadding(s.left, s.top, s.right, s.bottom); return WindowInsets.CONSUMED;
+        });
+        setContentView(root);
+        show(0);
+    }
+
+    void show(int i) {
+        tab = i; bgRefresh = null; body.removeAllViews();
+        for (int k = 0; k < 4; k++) { navs[k].setTextColor(k == i ? AC2 : MUT); navs[k].setTypeface(null, k == i ? Typeface.BOLD : Typeface.NORMAL); }
+        LinearLayout col = new LinearLayout(this); col.setOrientation(LinearLayout.VERTICAL); col.setPadding(dp(16), dp(12), dp(16), dp(24));
+        String[][] heads = {{"Now", "Both screens at a glance"}, {"Mix", "Pick a mood, not keywords"}, {"Auto", "When and how it changes"}, {"History", "Tap a picture for options"}};
+        TextView h = text(heads[i][0], 24, TX); h.setTypeface(null, Typeface.BOLD); col.addView(h);
+        TextView sub = text(heads[i][1], 12, MUT); sub.setPadding(0, 0, 0, dp(8)); col.addView(sub);
+        status = text("", 12, OK); status.setPadding(0, dp(8), 0, 0);
+        if (i == 0) buildNow(col); else if (i == 1) buildMix(col); else if (i == 2) buildAuto(col); else buildHistory(col);
+        ScrollView sv = new ScrollView(this); sv.addView(col); body.addView(sv);
+    }
+
+    // ---------- Now ----------
+    void buildNow(LinearLayout col) {
+        LinearLayout live = card("Live on your Fold");
+        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER); row.setOrientation(LinearLayout.HORIZONTAL);
+        for (String pf : new String[]{"u", "f"}) {
+            LinearLayout one = new LinearLayout(this); one.setOrientation(LinearLayout.VERTICAL); one.setGravity(Gravity.CENTER_HORIZONTAL); one.setPadding(dp(6), 0, dp(6), 0);
+            one.addView(preview(new File(getFilesDir(), "thumb_" + pf + ".jpg"), pf.equals("u") ? 150 : 74, 165));
+            one.addView(text(pf.equals("u") ? "Inner" : "Cover", 11, MUT)); row.addView(one);
+        }
+        live.addView(row);
+        live.addView(text("The other screen updates the next time the app opens on it.", 11, MUT));
+        col.addView(live);
+        LinearLayout btns = new LinearLayout(this);
+        Button shuffle = button("Shuffle now", true);
+        Button pin = button(p.getBoolean("pinned", false) ? "Unpin" : "Pin this", false);
+        btns.addView(shuffle); btns.addView(pin); col.addView(btns);
+        shuffle.setOnClickListener(v -> { status.setText("Downloading..."); final android.content.Context app = getApplicationContext();
+            new Thread(() -> { String r = Rotator.run(app); runOnUiThread(() -> { if (!isDestroyed()) { status.setText(r); if (tab == 0) { int y = body.getChildAt(0).getScrollY(); show(0); status.setText(r); } } }); }).start(); });
+        pin.setOnClickListener(v -> { boolean on = !p.getBoolean("pinned", false); p.edit().putBoolean("pinned", on).apply(); pin.setText(on ? "Unpin" : "Pin this"); status.setText(on ? "Pinned: scheduled changes are paused" : "Unpinned: rotating again"); });
+        LinearLayout stats = new LinearLayout(this);
+        long m = RotateJob.minutes(this);
+        for (String[] s : new String[][]{{m % 60 == 0 ? (m / 60) + " h" : m + " min", "every"}, {p.getBoolean("wifiOnly", false) ? "Wi-Fi" : "Wi-Fi + data", "network"}, {"" + Rotator.history(this).size(), "stored"}}) {
+            LinearLayout c = card(null); c.addView(text(s[0], 15, TX)); c.addView(text(s[1], 11, MUT));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f); lp.setMargins(dp(3), dp(6), dp(3), dp(6)); c.setLayoutParams(lp); stats.addView(c);
+        }
+        col.addView(stats);
+        col.addView(status); status.setText("Last: " + p.getString("last", "never"));
+    }
+
+    // ---------- Mix ----------
+    void buildMix(LinearLayout col) {
+        EditText q = field("topics, comma separated", p.getString("q", "anime,video game"), false);
+        GridLayout moods = new GridLayout(this); moods.setColumnCount(3);
+        for (String[] mo : MOODS) {
+            TextView t = text(mo[0], 12, Color.WHITE); t.setTypeface(null, Typeface.BOLD); t.setGravity(Gravity.CENTER); t.setBackground(grad(mo[2], mo[3]));
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED, 1f), GridLayout.spec(GridLayout.UNDEFINED, 1f));
-            lp.width = 0; lp.setMargins(dp(2), dp(2), dp(2), dp(2)); bt.setLayoutParams(lp);
-            bt.setOnClickListener(v -> {
-                List<String> l = terms(q.getText().toString());
-                boolean had = false; for (Iterator<String> it = l.iterator(); it.hasNext();) if (it.next().equalsIgnoreCase(s)) { it.remove(); had = true; }
+            lp.width = 0; lp.height = dp(64); lp.setMargins(dp(3), dp(3), dp(3), dp(3)); t.setLayoutParams(lp);
+            t.setOnClickListener(v -> { q.setText(mo[1]); p.edit().putString("q", mo[1]).putString("url", "").apply(); status.setText("Mood: " + mo[0]); });
+            moods.addView(t);
+        }
+        col.addView(moods);
+        LinearLayout tc = card("Fine tune topics");
+        q.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b2, int c) { } public void onTextChanged(CharSequence s, int a, int b2, int c) { }
+            public void afterTextChanged(android.text.Editable s) { p.edit().putString("q", s.toString()).apply(); }
+        });
+        tc.addView(q);
+        GridLayout grid = new GridLayout(this); grid.setColumnCount(3);
+        for (String s : SUGGEST) {
+            TextView ch = chip(s, false);
+            GridLayout.LayoutParams lp = new GridLayout.LayoutParams(); lp.setMargins(dp(3), dp(3), dp(3), dp(3)); ch.setLayoutParams(lp);
+            ch.setOnClickListener(v -> {
+                List<String> l = terms(q.getText().toString()); boolean had = false;
+                for (Iterator<String> it = l.iterator(); it.hasNext();) if (it.next().equalsIgnoreCase(s)) { it.remove(); had = true; }
                 if (!had) l.add(s);
                 q.setText(android.text.TextUtils.join(", ", l));
             });
-            grid.addView(bt);
+            grid.addView(ch);
         }
-        root.addView(label("Or paste a wallhaven.cc link (a search page or one wallpaper). Overrides the topics; leave empty to use topics."));
-        EditText link = new EditText(this); link.setHint("https://wallhaven.cc/search?q=..."); link.setSingleLine(true); link.setText(p.getString("url", "")); root.addView(link);
-        root.addView(label("Minimum resolution for topics (2560x1440 = 2K, 3840x2160 = 4K; your inner screen is 2184x1968)"));
-        EditText res = new EditText(this); res.setSingleLine(true); res.setText(p.getString("res2", "2560x1440")); root.addView(res);
-        root.addView(label("Sources (tap to turn on or off; a random enabled one is used each time)"));
+        tc.addView(grid); col.addView(tc);
+        LinearLayout sc = card("Sources (a random enabled one is used each time)");
         for (int si = 0; si < Sources.ALL.length; si++) {
             final String id = Sources.ALL[si], nm = Sources.NAMES[si];
-            Button sb = new Button(this); sb.setAllCaps(false);
-            Runnable sl = () -> sb.setText(nm + ": " + (Arrays.asList(p.getString("src", Sources.DEFAULT).split(",")).contains(id) ? "ON" : "off"));
-            sl.run(); root.addView(sb);
-            sb.setOnClickListener(v -> {
+            Switch s = new Switch(this); s.setText(nm); s.setTextColor(TX); s.setPadding(0, dp(8), 0, dp(8));
+            s.setChecked(Arrays.asList(p.getString("src", Sources.DEFAULT).split(",")).contains(id));
+            s.setOnCheckedChangeListener((v, on) -> {
                 List<String> l = new ArrayList<>(terms(p.getString("src", Sources.DEFAULT)));
-                if (!l.remove(id)) l.add(id);
-                if (l.isEmpty()) l.add("wallhaven");
-                p.edit().putString("src", android.text.TextUtils.join(",", l)).apply(); sl.run();
+                l.remove(id); if (on) l.add(id); if (l.isEmpty()) { l.add("wallhaven"); }
+                p.edit().putString("src", android.text.TextUtils.join(",", l)).apply();
             });
+            sc.addView(s);
         }
-        root.addView(label("Change every (Wi-Fi or mobile data, minimum 15 minutes)"));
-        boolean inMin = p.getBoolean("inMin", false);
-        long m0 = RotateJob.minutes(this);
-        EditText hrs = new EditText(this); hrs.setInputType(InputType.TYPE_CLASS_NUMBER); hrs.setText(String.valueOf(inMin ? m0 : Math.max(1, m0 / 60))); root.addView(hrs);
-        Button unit = new Button(this); unit.setAllCaps(false); unit.setText(inMin ? "Unit: minutes (tap for hours)" : "Unit: hours (tap for minutes)"); root.addView(unit);
+        col.addView(sc);
+        LinearLayout lc = card("Or a wallhaven.cc link (overrides topics, leave empty to use topics)");
+        EditText link = field("https://wallhaven.cc/search?q=...", p.getString("url", ""), false);
+        link.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b2, int c) { } public void onTextChanged(CharSequence s, int a, int b2, int c) { }
+            public void afterTextChanged(android.text.Editable s) { p.edit().putString("url", s.toString().trim()).apply(); }
+        });
+        lc.addView(link);
+        lc.addView(text("Minimum resolution for topics (2560x1440 = 2K, 3840x2160 = 4K)", 11, MUT));
+        EditText res = field("2560x1440", p.getString("res2", "2560x1440"), false);
+        res.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b2, int c) { } public void onTextChanged(CharSequence s, int a, int b2, int c) { }
+            public void afterTextChanged(android.text.Editable s) { p.edit().putString("res2", s.toString().trim().isEmpty() ? "2560x1440" : s.toString().trim()).apply(); }
+        });
+        lc.addView(res); col.addView(lc);
+        col.addView(status);
+    }
+
+    // ---------- Auto ----------
+    void buildAuto(LinearLayout col) {
+        LinearLayout ic = card("Change every");
+        boolean inMin = p.getBoolean("inMin", false); long m0 = RotateJob.minutes(this);
+        EditText hrs = field("12", String.valueOf(inMin ? m0 : Math.max(1, m0 / 60)), true);
+        Button unit = button(inMin ? "Unit: minutes (tap for hours)" : "Unit: hours (tap for minutes)", false);
+        ((LinearLayout.LayoutParams) unit.getLayoutParams()).width = -1;
+        ic.addView(hrs); ic.addView(unit);
         unit.setOnClickListener(v -> {
-            boolean toMin = !p.getBoolean("inMin", false);
-            long cur = RotateJob.minutes(this); // convert the number shown so the interval stays the same
+            boolean toMin = !p.getBoolean("inMin", false); long cur = RotateJob.minutes(this);
             p.edit().putBoolean("inMin", toMin).apply();
             hrs.setText(String.valueOf(toMin ? cur : Math.max(1, cur / 60)));
             unit.setText(toMin ? "Unit: minutes (tap for hours)" : "Unit: hours (tap for minutes)");
         });
-        root.addView(label("Keep this many wallpapers (older ones are deleted)"));
-        EditText keep = new EditText(this); keep.setInputType(InputType.TYPE_CLASS_NUMBER); keep.setText(String.valueOf(p.getInt("keep", 1))); root.addView(keep);
-        TextView status = new TextView(this); status.setPadding(0, d, 0, d); status.setText("Last: " + p.getString("last", "never"));
-        root.addView(label("Picture mode, per screen (Samsung keeps one wallpaper per screen)"));
-        final String cur = Rotator.profile(this);
-        for (String pf : new String[]{"u", "f"}) {
-            Button mb = new Button(this); mb.setAllCaps(false);
-            final String k = "mode_" + pf; final String nm = pf.equals("u") ? "Unfolded (inner)" : "Folded (cover)";
-            Runnable lab = () -> mb.setText(nm + (pf.equals(cur) ? " [this screen]" : "") + ": " + (p.getString(k, "fit").equals("fit")
-                ? "Fit, whole picture with blurred edges" : "Fill, crops to the screen") + ". Tap to switch");
-            lab.run(); root.addView(mb);
+        col.addView(ic);
+        LinearLayout rc = card("Rules");
+        toggle("Use mobile data", "wifiOnly", false, true, rc, this::rescheduleIfOn);
+        toggle("Only when charging", "charging", false, false, rc, this::rescheduleIfOn);
+        col.addView(rc);
+        LinearLayout sc = card("How the picture fits each screen");
+        for (String pf : new String[]{"f", "u"}) {
+            final String k = "mode_" + pf; final String nm = pf.equals("u") ? "Inner screen" : "Cover screen";
+            Button mb = button("", false); ((LinearLayout.LayoutParams) mb.getLayoutParams()).width = -1; ((LinearLayout.LayoutParams) mb.getLayoutParams()).weight = 0;
+            Runnable lab = () -> mb.setText(nm + ": " + (p.getString(k, "fit").equals("fit") ? "Fit, whole picture with blurred edges" : "Fill, crops to the screen") + " (tap to switch)");
+            lab.run(); mb.getLayoutParams().height = -2; mb.setMinHeight(dp(52)); mb.setPadding(dp(10), dp(8), dp(10), dp(8)); sc.addView(mb);
             mb.setOnClickListener(v -> { p.edit().putString(k, p.getString(k, "fit").equals("fit") ? "fill" : "fit").apply(); lab.run(); });
         }
-        TextView scr = new TextView(this); int[] z = Rotator.screen(this);
-        scr.setText("This screen: " + z[0] + "x" + z[1] + ". The other screen gets the same picture the next time you open the app on it."); root.addView(scr);
-        Button save = new Button(this); save.setText("Save and keep rotating");
-        Button now = new Button(this); now.setText("Change wallpaper now");
-        Button off = new Button(this); off.setText("Stop rotating");
-        Runnable store = () -> p.edit().putString("q", q.getText().toString()).putString("url", link.getText().toString().trim())
-            .putString("res2", res.getText().toString().trim().isEmpty() ? "2560x1440" : res.getText().toString().trim())
-            .putInt("mins", intervalMin(p, hrs)).putInt("keep", num(keep, 1)).apply();
-        Runnable resched = () -> { if (p.getBoolean("on", false)) RotateJob.schedule(this, true); };
-        save.setOnClickListener(v -> { store.run(); p.edit().putBoolean("on", true).apply(); RotateJob.schedule(this, true); long mm = Math.max(15, RotateJob.minutes(this)); status.setText("Scheduled every " + (mm % 60 == 0 ? (mm / 60) + " h" : mm + " min") + " (Wi-Fi or mobile data)" + (RotateJob.minutes(this) < 15 ? " (Android minimum is 15 min)" : "") + ". Next run after " + new java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.US).format(new Date(System.currentTimeMillis() + mm * 60000L)) + " (Android may delay it)"); });
+        sc.addView(text("The cover screen asks for tall pictures first, so Fit rarely needs blurred edges there.", 11, MUT));
+        col.addView(sc);
+        LinearLayout kc = card("Keep this many pictures (starred ones stay forever)");
+        EditText keep = field("5", String.valueOf(p.getInt("keep", 5)), true); kc.addView(keep); col.addView(kc);
+        LinearLayout btns = new LinearLayout(this);
+        Button save = button("Save and keep rotating", true), off = button("Stop rotating", false);
+        btns.addView(save); btns.addView(off); col.addView(btns);
+        save.setOnClickListener(v -> {
+            long val = 12; try { val = Math.max(1, Long.parseLong(hrs.getText().toString().trim())); } catch (Exception ignored) { }
+            int mins = (int) Math.min(100000, p.getBoolean("inMin", false) ? val : val * 60);
+            int kp = 5; try { kp = Math.max(1, Integer.parseInt(keep.getText().toString().trim())); } catch (Exception ignored) { }
+            p.edit().putInt("mins", mins).putInt("keep", kp).putBoolean("on", true).apply(); RotateJob.schedule(this, true);
+            long mm = Math.max(15, RotateJob.minutes(this));
+            status.setText("Scheduled every " + (mm % 60 == 0 ? (mm / 60) + " h" : mm + " min") + (p.getBoolean("wifiOnly", false) ? " on Wi-Fi" : " (Wi-Fi or mobile data)") + (mins < 15 ? " (Android minimum is 15 min)" : "")
+                + ". Next run after " + new java.text.SimpleDateFormat("EEE HH:mm", Locale.US).format(new Date(System.currentTimeMillis() + mm * 60000L)) + " (Android may delay it)");
+        });
         off.setOnClickListener(v -> { p.edit().putBoolean("on", false).apply(); getSystemService(JobScheduler.class).cancelAll(); status.setText("Stopped"); });
-        now.setOnClickListener(v -> { store.run(); resched.run(); status.setText("Downloading..."); final android.content.Context app = getApplicationContext(); new Thread(() -> { String r = Rotator.run(app); runOnUiThread(() -> { if (!isDestroyed()) status.setText(r); }); }).start(); });
-        Button bg = new Button(this); bg.setAllCaps(false);
+        Button bg = button("", false); ((LinearLayout.LayoutParams) bg.getLayoutParams()).width = -1; ((LinearLayout.LayoutParams) bg.getLayoutParams()).weight = 0;
         Runnable bgLabel = () -> bg.setText(getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())
             ? "Background run allowed (works in Battery Saver)" : "Allow background run (needed in Battery Saver)");
         bgLabel.run();
         bg.setOnClickListener(v -> { try { startActivity(new android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + getPackageName()))); } catch (Exception e) { startActivity(new android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } });
-        root.addView(save); root.addView(now); root.addView(off); root.addView(bg); root.addView(status);
-        bgRefresh = bgLabel;
-        setContentView(sv);
+        col.addView(bg); bgRefresh = bgLabel; col.addView(status);
     }
-    static int intervalMin(SharedPreferences p, EditText e) { long v = num(e, 12); return (int) Math.min(100000, p.getBoolean("inMin", false) ? v : v * 60); }
-    static int num(EditText e, int def) { try { return Math.max(1, Integer.parseInt(e.getText().toString().trim())); } catch (Exception x) { return def; } }
+
+    // ---------- History ----------
+    void buildHistory(LinearLayout col) {
+        List<File> files = Rotator.history(this); Set<String> fav = Rotator.favs(this);
+        if (files.isEmpty()) { col.addView(text("Nothing yet. Tap Shuffle now on the Now tab.", 13, MUT)); return; }
+        GridLayout grid = new GridLayout(this); grid.setColumnCount(3);
+        int cell = (getResources().getDisplayMetrics().widthPixels - dp(32) - dp(24)) / 3;
+        for (File f : files) {
+            FrameLayout fl = new FrameLayout(this);
+            GridLayout.LayoutParams lp = new GridLayout.LayoutParams(); lp.width = cell; lp.height = cell * 16 / 9; lp.setMargins(dp(4), dp(4), dp(4), dp(4)); fl.setLayoutParams(lp);
+            ImageView iv = new ImageView(this); iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            android.graphics.Bitmap bm = Rotator.thumb(f, 360); if (bm != null) iv.setImageBitmap(bm);
+            iv.setBackground(shape(CARD, 10)); iv.setClipToOutline(true); fl.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+            if (fav.contains(f.getName())) { TextView st = text("★", 16, 0xFFFFD56B); st.setPadding(dp(4), dp(2), dp(4), dp(2)); fl.addView(st, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END)); }
+            fl.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("This picture")
+                .setItems(new String[]{"Set on this screen", fav.contains(f.getName()) ? "Remove star" : "Star (keep forever)", "Delete"}, (d, which) -> {
+                    if (which == 0) { final android.content.Context app = getApplicationContext(); new Thread(() -> { try { Rotator.applyFile(app, f, Rotator.profile(app)); } catch (Throwable t) { } runOnUiThread(() -> Toast.makeText(this, "Set", Toast.LENGTH_SHORT).show()); }).start(); }
+                    else if (which == 1) { Rotator.toggleFav(this, f.getName()); show(3); }
+                    else { Set<String> s = Rotator.favs(this); s.remove(f.getName()); p.edit().putStringSet("fav", s).apply(); f.delete(); show(3); }
+                }).show());
+            grid.addView(fl);
+        }
+        col.addView(grid);
+    }
 }
