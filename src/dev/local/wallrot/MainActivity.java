@@ -55,6 +55,19 @@ public class MainActivity extends Activity {
         EditText link = new EditText(this); link.setHint("https://wallhaven.cc/search?q=..."); link.setSingleLine(true); link.setText(p.getString("url", "")); root.addView(link);
         root.addView(label("Minimum resolution for topics (2560x1440 = 2K, 3840x2160 = 4K; your inner screen is 2184x1968)"));
         EditText res = new EditText(this); res.setSingleLine(true); res.setText(p.getString("res2", "2560x1440")); root.addView(res);
+        root.addView(label("Sources (tap to turn on or off; a random enabled one is used each time)"));
+        for (int si = 0; si < Sources.ALL.length; si++) {
+            final String id = Sources.ALL[si], nm = Sources.NAMES[si];
+            Button sb = new Button(this); sb.setAllCaps(false);
+            Runnable sl = () -> sb.setText(nm + ": " + (Arrays.asList(p.getString("src", Sources.DEFAULT).split(",")).contains(id) ? "ON" : "off"));
+            sl.run(); root.addView(sb);
+            sb.setOnClickListener(v -> {
+                List<String> l = new ArrayList<>(terms(p.getString("src", Sources.DEFAULT)));
+                if (!l.remove(id)) l.add(id);
+                if (l.isEmpty()) l.add("wallhaven");
+                p.edit().putString("src", android.text.TextUtils.join(",", l)).apply(); sl.run();
+            });
+        }
         root.addView(label("Change every (Wi-Fi or mobile data, minimum 15 minutes)"));
         boolean inMin = p.getBoolean("inMin", false);
         long m0 = RotateJob.minutes(this);

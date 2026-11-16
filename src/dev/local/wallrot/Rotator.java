@@ -28,17 +28,14 @@ final class Rotator {
                 if (terms.isEmpty()) terms.add("anime");
                 String q = terms.get(new Random().nextInt(terms.size()));
                 label = "'" + q + "'";
-                String base = "https://wallhaven.cc/api/v1/search?q=" + URLEncoder.encode(q, "UTF-8")
-                    + "&categories=111&purity=100&sorting=random";
-                pick = null;
-                if (profile(c).equals("f")) { // cover screen is a tall strip: ask for tall pictures first
-                    int[] sz = screen(c);
-                    pick = pickRandom(new JSONObject(get(base + "&ratios=9x21&atleast=" + sz[0] + "x" + sz[1])).getJSONArray("data"));
-                    if (pick == null) pick = pickRandom(new JSONObject(get(base + "&ratios=9x21,9x18")).getJSONArray("data"));
-                    if (pick != null) label += " (tall)";
+                pick = null; String used = "", errs = "";
+                boolean cover = profile(c).equals("f"); int[] sz = screen(c);
+                for (String src : Sources.enabled(c)) {
+                    try { pick = Sources.pick(src, q, cover, sz, minRes); } catch (Exception e) { pick = null; errs += " " + src + ":" + e; }
+                    if (pick != null) { used = src; break; }
                 }
-                if (pick == null) pick = pickRandom(new JSONObject(get(base + "&atleast=" + minRes)).getJSONArray("data"));
-                if (pick == null) return "No results for: " + q + " (min " + minRes + ")";
+                if (pick == null) return "No results for: " + q + " (sources: " + p.getString("src", Sources.DEFAULT) + ")" + errs;
+                label += " from " + used + " [on: " + p.getString("src", Sources.DEFAULT) + "]" + (pick.length > 2 && pick[2].equals("tall") ? " (tall)" : "");
             }
             String url = pick[0];
             File dir = new File(c.getFilesDir(), "wp"); dir.mkdirs();
