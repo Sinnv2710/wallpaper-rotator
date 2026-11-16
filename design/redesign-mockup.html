@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Wallpaper Rotator redesign: "Shuffle Deck"</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#0e0f14;--card:#171923;--line:#262a38;--tx:#e9ebf3;--mut:#8d93a8;--ac:#8b7bff;--ac2:#ff7ab8;--ok:#4fe3a1}
+*{box-sizing:border-box}body{margin:0;background:#07080b;color:var(--tx);font:14px/1.4 system-ui,sans-serif;padding:28px}
+h1{font-size:20px;margin:0 0 4px}p.sub{color:var(--mut);margin:0 0 22px;max-width:760px}
+.row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:8px}.cap{color:var(--mut);font-size:12px;max-width:340px}
+.phone{width:340px;height:720px;background:var(--bg);border-radius:34px;border:3px solid #2b2f40;overflow:hidden;position:relative;display:flex;flex-direction:column}
+.phone.cover{width:230px;height:540px}
+.top{padding:22px 18px 8px}.top b{font-size:18px}.top span{display:block;color:var(--mut);font-size:12px}
+.scroll{overflow:hidden;padding:0 14px 70px;display:flex;flex-direction:column;gap:12px;flex:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px}
+.card h4{margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.screens{display:flex;gap:10px;justify-content:center}
+.scr{border-radius:12px;border:2px solid #333;position:relative;overflow:hidden}
+.scr.in{width:128px;height:142px;background:linear-gradient(135deg,#ff7ab8,#5b4bff 60%,#1b1f4a)}
+.scr.out{width:62px;height:142px;background:linear-gradient(180deg,#1b1f4a,#8b7bff 55%,#ff7ab8)}
+.scr i{position:absolute;left:0;right:0;bottom:0;font:11px system-ui;font-style:normal;background:#000a;padding:3px;text-align:center}
+.tag{position:absolute;top:5px;left:5px;background:#000a;border-radius:8px;padding:1px 6px;font-size:10px}
+.roll{display:flex;gap:8px}.btn{flex:1;border:0;border-radius:14px;padding:12px;font-weight:700;color:#fff;background:linear-gradient(90deg,var(--ac),var(--ac2));text-align:center}
+.btn.g{background:var(--card);border:1px solid var(--line);color:var(--tx);font-weight:500;flex:.6}
+.deck{position:relative;height:150px}
+.dc{position:absolute;top:0;width:100px;height:140px;border-radius:14px;border:2px solid #0006}
+.dc:nth-child(1){left:0;background:linear-gradient(160deg,#ff9a5b,#7a2cff);transform:rotate(-6deg)}
+.dc:nth-child(2){left:78px;top:6px;background:linear-gradient(160deg,#2de2e6,#133b8a);transform:rotate(1deg);z-index:2}
+.dc:nth-child(3){left:156px;background:linear-gradient(160deg,#ffd56b,#e04a7a);transform:rotate(7deg)}
+.dc small{position:absolute;bottom:4px;left:6px;font-size:10px;background:#000a;padding:1px 5px;border-radius:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{padding:6px 11px;border-radius:99px;background:#1f2230;border:1px solid var(--line);font-size:12px}
+.chip.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.mood{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.m{border-radius:14px;padding:18px 6px 6px;font-size:12px;font-weight:600;text-align:center}
+.tgl{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-top:1px solid var(--line)}.tgl:first-of-type{border:0}
+.sw{width:38px;height:22px;border-radius:99px;background:#333;position:relative}.sw:after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.sw.on{background:var(--ok)}.sw.on:after{left:19px}
+.ring{width:84px;height:84px;border-radius:50%;background:conic-gradient(var(--ac) 0 62%,#262a38 0);display:grid;place-items:center}.ring b{width:64px;height:64px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:12px;text-align:center}
+.nav{position:absolute;bottom:0;left:0;right:0;height:56px;background:#11131a;border-top:1px solid var(--line);display:flex;justify-content:space-around;align-items:center;color:var(--mut);font-size:11px}
+.nav .a{color:var(--ac2)}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.th{aspect-ratio:9/16;border-radius:10px;position:relative}
+.th s{position:absolute;top:4px;right:5px;text-decoration:none;font-size:12px}
+.big{height:330px;border-radius:20px;background:linear-gradient(180deg,#2de2e6 0,#6a4bff 50%,#ff7ab8);position:relative;margin:0 0 4px}
+.big span{position:absolute;bottom:10px;left:10px;right:10px;background:#000a;border-radius:12px;padding:8px;font-size:12px}
+.stat{display:flex;gap:8px}.stat div{flex:1;background:#1f2230;border-radius:12px;padding:8px;font-size:11px;color:var(--mut)}.stat b{display:block;font-size:16px;color:var(--tx)}
+</style></head><body>
+<h1>Wallpaper Rotator redesign: "Shuffle Deck"</h1>
+<p class="sub">Mockup only, dummy data, nothing built yet. Idea: stop being a settings form and become a small deck of pictures you steer. Three tabs (Now, Mix, Auto), a live preview of both Fold screens, moods instead of typing keywords, swipe to keep or skip, and a cover screen mode with one big button.</p>
+<div class="row">
+
+<div class="col"><div class="phone">
+ <div class="top"><b>Now</b><span>Both screens at a glance</span></div>
+ <div class="scroll">
+  <div class="card"><h4>Live on your Fold</h4>
+   <div class="screens"><div class="scr in"><span class="tag">Inner</span><i>blur-fit</i></div><div class="scr out"><span class="tag">Cover</span><i>9:21 tall</i></div></div></div>
+  <div class="card"><h4>Up next (swipe to keep or skip)</h4>
+   <div class="deck"><div class="dc"><small>skip</small></div><div class="dc"><small>next</small></div><div class="dc"><small>keep</small></div></div></div>
+  <div class="roll"><div class="btn">Shuffle now</div><div class="btn g">Pin this</div></div>
+  <div class="stat"><div><b>12 h</b>next change</div><div><b>Wi-Fi + data</b>network</div><div><b>3</b>stored</div></div>
+ </div>
+ <div class="nav"><span class="a">● Now</span><span>Mix</span><span>Auto</span><span>History</span></div>
+</div><div class="cap">Now: what is on each screen, a 3-card deck of upcoming pictures (swipe right to keep, left to skip), one-tap shuffle or pin.</div></div>
+
+<div class="col"><div class="phone">
+ <div class="top"><b>Mix</b><span>Pick a mood, not keywords</span></div>
+ <div class="scroll">
+  <div class="mood">
+   <div class="m" style="background:linear-gradient(135deg,#ff2d95,#3a0ca3)">Neon night</div>
+   <div class="m" style="background:linear-gradient(135deg,#2de2e6,#133b8a)">Calm sea</div>
+   <div class="m" style="background:linear-gradient(135deg,#ff9a5b,#c1121f)">Epic fantasy</div>
+   <div class="m" style="background:linear-gradient(135deg,#1b4332,#74c69d)">Quiet nature</div>
+   <div class="m" style="background:linear-gradient(135deg,#2b2d42,#8d99ae)">Minimal</div>
+   <div class="m" style="background:linear-gradient(135deg,#7209b7,#4cc9f0)">Anime pop</div>
+  </div>
+  <div class="card"><h4>Fine tune topics</h4><div class="chips"><span class="chip on">anime</span><span class="chip on">cyberpunk</span><span class="chip">space</span><span class="chip on">samurai</span><span class="chip">+ add</span></div></div>
+  <div class="card"><h4>Or a source</h4><div class="chip" style="display:block">wallhaven.cc link / collection</div></div>
+  <div class="card"><h4>Colour</h4><div class="chips"><span class="chip on">any</span><span class="chip">dark only</span><span class="chip">match my theme</span></div></div>
+ </div>
+ <div class="nav"><span>Now</span><span class="a">● Mix</span><span>Auto</span><span>History</span></div>
+</div><div class="cap">Mix: moods fill the topic list for you; chips stay for fine tuning. Dark-only keeps icons readable.</div></div>
+
+<div class="col"><div class="phone">
+ <div class="top"><b>Auto</b><span>When and how it changes</span></div>
+ <div class="scroll">
+  <div class="card" style="display:flex;gap:14px;align-items:center"><div class="ring"><b>every<br>12 h</b></div><div style="color:var(--mut);font-size:12px">Next change in 4 h 20 min. Tap the ring to change the interval.</div></div>
+  <div class="card"><h4>Rules</h4>
+   <div class="tgl">Use mobile data<div class="sw on"></div></div>
+   <div class="tgl">Only when charging<div class="sw"></div></div>
+   <div class="tgl">Change on unfold or fold<div class="sw on"></div></div>
+   <div class="tgl">Different picture per screen<div class="sw on"></div></div>
+   <div class="tgl">Skip files over 15 MB<div class="sw on"></div></div></div>
+  <div class="card"><h4>Cover screen</h4><div class="chips"><span class="chip on">tall only (9:21)</span><span class="chip">fit with blur</span><span class="chip">crop</span></div></div>
+  <div class="card"><h4>Keep</h4><div class="chips"><span class="chip">1</span><span class="chip on">5</span><span class="chip">20</span><span class="chip">favourites forever</span></div></div>
+ </div>
+ <div class="nav"><span>Now</span><span>Mix</span><span class="a">● Auto</span><span>History</span></div>
+</div><div class="cap">Auto: the schedule as a ring, plain on/off rules, and "change on unfold or fold" so each screen gets its own picture without opening the app (needs a quick test on your Fold).</div></div>
+
+<div class="col"><div class="phone">
+ <div class="top"><b>History</b><span>Everything it picked, star the good ones</span></div>
+ <div class="scroll">
+  <div class="grid3">
+   <div class="th" style="background:linear-gradient(160deg,#ff9a5b,#7a2cff)"><s>★</s></div>
+   <div class="th" style="background:linear-gradient(160deg,#2de2e6,#133b8a)"></div>
+   <div class="th" style="background:linear-gradient(160deg,#ffd56b,#e04a7a)"><s>★</s></div>
+   <div class="th" style="background:linear-gradient(160deg,#74c69d,#1b4332)"></div>
+   <div class="th" style="background:linear-gradient(160deg,#4cc9f0,#7209b7)"></div>
+   <div class="th" style="background:linear-gradient(160deg,#c1121f,#2b2d42)"><s>★</s></div>
+  </div>
+  <div class="card"><h4>Tap a picture</h4><div style="color:var(--mut);font-size:12px">Set as inner, set as cover, star, or ban the artist or tag so it never returns.</div></div>
+ </div>
+ <div class="nav"><span>Now</span><span>Mix</span><span>Auto</span><span class="a">● History</span></div>
+</div><div class="cap">History: favourites rotate back in, banned tags never return.</div></div>
+
+<div class="col"><div class="phone cover">
+ <div class="top" style="padding-top:18px"><b>Cover mode</b></div>
+ <div class="scroll" style="padding-bottom:16px">
+  <div class="big"><span>live on cover</span></div>
+  <div class="roll"><div class="btn">Shuffle</div></div>
+  <div class="roll"><div class="btn g">Keep</div><div class="btn g">Skip</div></div>
+ </div>
+</div><div class="cap">Cover (1080x2520): one big preview and three buttons, no scrolling.</div></div>
+
+</div></body></html>
