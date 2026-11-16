@@ -28,9 +28,16 @@ final class Rotator {
                 if (terms.isEmpty()) terms.add("anime");
                 String q = terms.get(new Random().nextInt(terms.size()));
                 label = "'" + q + "'";
-                String api = "https://wallhaven.cc/api/v1/search?q=" + URLEncoder.encode(q, "UTF-8")
-                    + "&categories=111&purity=100&sorting=random&atleast=" + minRes;
-                pick = pickRandom(new JSONObject(get(api)).getJSONArray("data"));
+                String base = "https://wallhaven.cc/api/v1/search?q=" + URLEncoder.encode(q, "UTF-8")
+                    + "&categories=111&purity=100&sorting=random";
+                pick = null;
+                if (profile(c).equals("f")) { // cover screen is a tall strip: ask for tall pictures first
+                    int[] sz = screen(c);
+                    pick = pickRandom(new JSONObject(get(base + "&ratios=9x21&atleast=" + sz[0] + "x" + sz[1])).getJSONArray("data"));
+                    if (pick == null) pick = pickRandom(new JSONObject(get(base + "&ratios=9x21,9x18")).getJSONArray("data"));
+                    if (pick != null) label += " (tall)";
+                }
+                if (pick == null) pick = pickRandom(new JSONObject(get(base + "&atleast=" + minRes)).getJSONArray("data"));
                 if (pick == null) return "No results for: " + q + " (min " + minRes + ")";
             }
             String url = pick[0];
