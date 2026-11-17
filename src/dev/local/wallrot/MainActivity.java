@@ -19,8 +19,7 @@ import java.util.*;
 /** "Shuffle Deck" UI: four tabs (Now, Mix, Auto, History), dark theme, built in code (no XML, no libraries). */
 public class MainActivity extends Activity {
     static final int BG = 0xFF0E0F14, CARD = 0xFF171923, LINE = 0xFF262A38, TX = 0xFFE9EBF3, MUT = 0xFF8D93A8, AC = 0xFF8B7BFF, AC2 = 0xFFFF7AB8, OK = 0xFF4FE3A1;
-    static final String[] SUGGEST = {"anime", "video game", "cyberpunk", "genshin impact", "elden ring", "league of legends",
-        "valorant", "studio ghibli", "one piece", "naruto", "demon slayer", "jujutsu kaisen", "attack on titan", "mecha",
+    static final String[] SUGGEST = {"video game", "cyberpunk", "elden ring", "league of legends", "valorant", "mecha",
         "fantasy", "pixel art", "minimalist", "space", "landscape", "city night", "cars", "samurai", "dragon", "nature"};
     static final String[][] MOODS = {
         {"Neon night", "cyberpunk, neon city, synthwave", "#ff2d95", "#3a0ca3"},
@@ -28,7 +27,7 @@ public class MainActivity extends Activity {
         {"Epic fantasy", "fantasy, dragon, elden ring", "#ff9a5b", "#c1121f"},
         {"Quiet nature", "nature, forest, mountain", "#74c69d", "#1b4332"},
         {"Minimal", "minimalist, abstract", "#8d99ae", "#2b2d42"},
-        {"Anime pop", "anime, genshin impact, studio ghibli", "#4cc9f0", "#7209b7"}};
+        {"Cosmos", "space, galaxy, planets", "#4cc9f0", "#7209b7"}};
 
     SharedPreferences p;
     FrameLayout body;
@@ -234,7 +233,7 @@ public class MainActivity extends Activity {
 
     // ---------- Mix ----------
     void buildMix(LinearLayout col) {
-        EditText q = field("topics, comma separated", p.getString("q", "anime,video game"), false);
+        EditText q = field("topics, comma separated", p.getString("q", Rotator.DEFAULT_TOPICS), false);
         GridLayout moods = new GridLayout(this); moods.setColumnCount(3);
         for (String[] mo : MOODS) {
             TextView t = text(mo[0], 12, Color.WHITE); t.setTypeface(null, Typeface.BOLD); t.setGravity(Gravity.CENTER); t.setBackground(grad(mo[2], mo[3]));

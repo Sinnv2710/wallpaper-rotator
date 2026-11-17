@@ -23,8 +23,8 @@ final class Rotator {
             pick = fromLink(link); label = "your link";
         } else {
             List<String> terms = new ArrayList<>();
-            for (String q : p.getString("q", "anime,video game").split(",")) if (!q.trim().isEmpty()) terms.add(q.trim());
-            if (terms.isEmpty()) terms.add("anime");
+            for (String q : p.getString("q", DEFAULT_TOPICS).split(",")) if (!q.trim().isEmpty() && !blocked(q)) terms.add(q.trim()); // saved topics cannot bring blocked themes back
+            if (terms.isEmpty()) for (String q : DEFAULT_TOPICS.split(",")) terms.add(q);
             String q = terms.get(new Random().nextInt(terms.size()));
             label = "'" + q + "'";
             pick = null; String used = "", errs = "";
@@ -45,6 +45,13 @@ final class Rotator {
         p.edit().putString("lab_" + f.getName(), label + "|" + pick[1]).apply();
         return new String[]{f.getPath(), label, pick[1]};
     }
+
+    static final String DEFAULT_TOPICS = "nature,landscape,space,minimalist";
+    /** Themes that are never fetched: topics containing them are dropped and Wallhaven searches exclude them. */
+    static final String[] BLOCK = {"anime", "manga", "waifu", "girl", "girls", "woman", "women", "hentai", "ecchi", "cosplay", "genshin", "one piece", "naruto", "demon slayer", "jujutsu", "attack on titan", "ghibli"};
+    static final String EXCLUDE;
+    static { StringBuilder b = new StringBuilder(); for (String w : new String[]{"anime", "manga", "girl", "girls", "waifu", "woman", "women"}) b.append(" -").append(w); EXCLUDE = b.toString(); }
+    static boolean blocked(String topic) { String t = topic.toLowerCase(); for (String b : BLOCK) if (t.contains(b)) return true; return false; }
 
     /** Pictures waiting in the deck, next one first. */
     static File queueDir(Context c) { return new File(c.getFilesDir(), "queue"); }
