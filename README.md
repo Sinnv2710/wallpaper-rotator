@@ -2,7 +2,7 @@
 
 A tiny Android app (no dependencies, ~600 lines of Java) that rotates your home and lock screen wallpaper on a schedule.
 
-- Downloads a random safe-for-work wallpaper from [Wallhaven](https://wallhaven.cc) (General category only) for topics you choose (nature, space, video game, ...), or from a Wallhaven search / wallpaper link you paste.
+- Downloads a random safe-for-work wallpaper from [Wallhaven](https://wallhaven.cc) (General category; the manga topics also search Anime, and girls and sexual tags are always excluded) for topics you choose (Steam games, Japanese style, ...), or from a Wallhaven search / wallpaper link you paste.
 - Minimum resolution is configurable (default 2560x1440). Oversized files (over ~25 MP, a side over 8000 px, or over 15 MB) are skipped.
 - After each change it deletes the older downloads (keeps the newest N, default 1).
 - Runs through Android's JobScheduler (any network incl. mobile data, default every 12 hours; hours or minutes, Android minimum 15 min). No background service, no wakelocks between runs.

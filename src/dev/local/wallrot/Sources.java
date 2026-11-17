@@ -29,7 +29,7 @@ final class Sources {
     }
 
     static String[] wallhaven(String q, boolean cover, int[] sz, String minRes) throws Exception {
-        String base = "https://wallhaven.cc/api/v1/search?q=" + URLEncoder.encode(q + Rotator.EXCLUDE, "UTF-8") + "&categories=100&purity=100&sorting=random";
+        String base = "https://wallhaven.cc/api/v1/search?q=" + URLEncoder.encode(q + Rotator.EXCLUDE, "UTF-8") + "&categories=" + (Rotator.manga(q) ? "110" : "100") + "&purity=100&sorting=random";
         String[] p = null;
         if (cover) {
             p = Rotator.pickRandom(new JSONObject(Rotator.get(base + "&ratios=9x21&atleast=" + sz[0] + "x" + sz[1])).getJSONArray("data"));

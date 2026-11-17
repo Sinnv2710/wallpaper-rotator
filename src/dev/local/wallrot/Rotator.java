@@ -46,12 +46,14 @@ final class Rotator {
         return new String[]{f.getPath(), label, pick[1]};
     }
 
-    static final String DEFAULT_TOPICS = "nature,landscape,space,minimalist";
-    /** Themes that are never fetched: topics containing them are dropped and Wallhaven searches exclude them. */
-    static final String[] BLOCK = {"anime", "manga", "waifu", "girl", "girls", "woman", "women", "hentai", "ecchi", "cosplay", "genshin", "one piece", "naruto", "demon slayer", "jujutsu", "attack on titan", "ghibli"};
-    static final String EXCLUDE;
-    static { StringBuilder b = new StringBuilder(); for (String w : new String[]{"anime", "manga", "girl", "girls", "waifu", "woman", "women"}) b.append(" -").append(w); EXCLUDE = b.toString(); }
+    static final String DEFAULT_TOPICS = "steam,cyberpunk 2077,elden ring,japan,samurai,neon,mount fuji";
+    /** Themes that are never fetched: saved topics containing them are dropped, and every Wallhaven search excludes these tags. */
+    static final String[] BLOCK = {"anime", "waifu", "girl", "woman", "women", "hentai", "ecchi", "cosplay", "ghibli", "sexy", "nude", "bikini", "lingerie", "nsfw"};
+    static final String EXCLUDE = " -girl -girls -woman -women -waifu -hentai -ecchi -bikini -lingerie";
+    /** Popular action manga: these topics also search Wallhaven's Anime category (General alone has only a handful of pictures each). */
+    static final String[] MANGA = {"berserk", "vinland saga", "vagabond", "chainsaw man", "jujutsu kaisen", "attack on titan", "one piece", "demon slayer", "manga"};
     static boolean blocked(String topic) { String t = topic.toLowerCase(); for (String b : BLOCK) if (t.contains(b)) return true; return false; }
+    static boolean manga(String topic) { String t = topic.toLowerCase().trim(); for (String m : MANGA) if (t.equals(m)) return true; return false; }
 
     /** Pictures waiting in the deck, next one first. */
     static File queueDir(Context c) { return new File(c.getFilesDir(), "queue"); }

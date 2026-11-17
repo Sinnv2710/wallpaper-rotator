@@ -19,14 +19,15 @@ import java.util.*;
 /** "Shuffle Deck" UI: four tabs (Now, Mix, Auto, History), dark theme, built in code (no XML, no libraries). */
 public class MainActivity extends Activity {
     static final int BG = 0xFF0E0F14, CARD = 0xFF171923, LINE = 0xFF262A38, TX = 0xFFE9EBF3, MUT = 0xFF8D93A8, AC = 0xFF8B7BFF, AC2 = 0xFFFF7AB8, OK = 0xFF4FE3A1;
-    static final String[] SUGGEST = {"video game", "cyberpunk", "elden ring", "league of legends", "valorant", "mecha",
-        "fantasy", "pixel art", "minimalist", "space", "landscape", "city night", "cars", "samurai", "dragon", "nature"};
+    static final String[] SUGGEST = {"steam", "cyberpunk 2077", "elden ring", "counter strike", "dota 2", "baldurs gate 3", "hollow knight",
+        "the witcher 3", "god of war", "dark souls", "berserk", "vinland saga", "vagabond", "chainsaw man", "jujutsu kaisen", "one piece",
+        "japan", "ukiyo-e", "samurai", "mount fuji", "kyoto", "torii", "cherry blossom", "neon", "dark", "minimalist"};
     static final String[][] MOODS = {
-        {"Neon night", "cyberpunk, neon city, synthwave", "#ff2d95", "#3a0ca3"},
-        {"Calm sea", "ocean, beach, sunset", "#2de2e6", "#133b8a"},
-        {"Epic fantasy", "fantasy, dragon, elden ring", "#ff9a5b", "#c1121f"},
+        {"Steam games", "steam, cyberpunk 2077, elden ring, the witcher 3, god of war, dark souls, hollow knight", "#66c0f4", "#1b2838"},
+        {"Manga action", "berserk, vinland saga, vagabond, chainsaw man, jujutsu kaisen, attack on titan, one piece", "#ff6b6b", "#3a0ca3"},
+        {"Japanese style", "japan, ukiyo-e, samurai, mount fuji, kyoto, torii, cherry blossom", "#e63946", "#1d3557"},
+        {"Cool", "neon, cyberpunk, dark, minimalist, abstract", "#2de2e6", "#133b8a"},
         {"Quiet nature", "nature, forest, mountain", "#74c69d", "#1b4332"},
-        {"Minimal", "minimalist, abstract", "#8d99ae", "#2b2d42"},
         {"Cosmos", "space, galaxy, planets", "#4cc9f0", "#7209b7"}};
 
     SharedPreferences p;
