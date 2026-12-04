@@ -234,20 +234,35 @@ public class MainActivity extends Activity {
 
     // ---------- Mix ----------
     void buildMix(LinearLayout col) {
-        EditText q = field("topics, comma separated", p.getString("q", Rotator.DEFAULT_TOPICS), false);
+        EditText q = field("topics, comma separated", p.getString("q_draft", p.getString("q", Rotator.DEFAULT_TOPICS)), false);
         GridLayout moods = new GridLayout(this); moods.setColumnCount(3);
         for (String[] mo : MOODS) {
             TextView t = text(mo[0], 12, Color.WHITE); t.setTypeface(null, Typeface.BOLD); t.setGravity(Gravity.CENTER); t.setBackground(grad(mo[2], mo[3]));
             GridLayout.LayoutParams lp = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED, 1f), GridLayout.spec(GridLayout.UNDEFINED, 1f));
             lp.width = 0; lp.height = dp(64); lp.setMargins(dp(3), dp(3), dp(3), dp(3)); t.setLayoutParams(lp);
-            t.setOnClickListener(v -> { q.setText(mo[1]); p.edit().putString("q", mo[1]).putString("url", "").apply(); status.setText("Mood: " + mo[0]); });
+            t.setOnClickListener(v -> { q.setText(mo[1]); p.edit().putString("url", "").apply(); status.setText("Preview ready: " + mo[0] + ". Tap Save topics to use it."); });
             moods.addView(t);
         }
         col.addView(moods);
         LinearLayout tc = card("Fine tune topics");
+        Button saveTopics = button("Save topics", true); ((LinearLayout.LayoutParams) saveTopics.getLayoutParams()).width = -1; ((LinearLayout.LayoutParams) saveTopics.getLayoutParams()).weight = 0;
+        saveTopics.setOnClickListener(v -> { p.edit().putString("q", q.getText().toString()).remove("q_draft").apply(); Rotator.clearQueue(getApplicationContext()); status.setText("Topics saved. Shuffle now uses this selection."); });
+        tc.addView(saveTopics);
+        q.setMaxLines(3); q.setVerticalScrollBarEnabled(true); q.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        Button choose = button("Choose topics (checklist)", false); ((LinearLayout.LayoutParams) choose.getLayoutParams()).width = -1; ((LinearLayout.LayoutParams) choose.getLayoutParams()).weight = 0;
+        choose.setOnClickListener(v -> {
+            ArrayList<String> choices = new ArrayList<>(); for (String s : SUGGEST) if (!choices.contains(s)) choices.add(s);
+            for (String s : terms(q.getText().toString())) if (!choices.contains(s)) choices.add(s);
+            boolean[] checked = new boolean[choices.size()]; List<String> selected = terms(q.getText().toString());
+            for (int i = 0; i < choices.size(); i++) for (String s : selected) if (choices.get(i).equalsIgnoreCase(s)) checked[i] = true;
+            new AlertDialog.Builder(this).setTitle("Fine tune topics").setMultiChoiceItems(choices.toArray(new String[0]), checked, (d, which, on) -> checked[which] = on)
+                .setNeutralButton("Add new", (d, w) -> { EditText add = field("new topic", "", false); new AlertDialog.Builder(this).setTitle("Add topic").setView(add).setPositiveButton("Add", (x, y) -> { String n = add.getText().toString().trim(); if (!n.isEmpty()) { List<String> l = terms(q.getText().toString()); l.add(n); q.setText(android.text.TextUtils.join(", ", l)); } }).setNegativeButton("Cancel", null).show(); })
+                .setPositiveButton("Apply", (d, w) -> { ArrayList<String> l = new ArrayList<>(); for (int i = 0; i < choices.size(); i++) if (checked[i]) l.add(choices.get(i)); q.setText(android.text.TextUtils.join(", ", l)); }).setNegativeButton("Cancel", null).show();
+        });
+        tc.addView(choose);
         q.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b2, int c) { } public void onTextChanged(CharSequence s, int a, int b2, int c) { }
-            public void afterTextChanged(android.text.Editable s) { p.edit().putString("q", s.toString()).apply(); }
+            public void afterTextChanged(android.text.Editable s) { p.edit().putString("q_draft", s.toString()).apply(); }
         });
         tc.addView(q);
         GridLayout grid = new GridLayout(this); grid.setColumnCount(3);
@@ -271,18 +286,20 @@ public class MainActivity extends Activity {
             s.setOnCheckedChangeListener((v, on) -> {
                 List<String> l = new ArrayList<>(terms(p.getString("src", Sources.DEFAULT)));
                 l.remove(id); if (on) l.add(id); if (l.isEmpty()) { l.add("wallhaven"); }
-                p.edit().putString("src", android.text.TextUtils.join(",", l)).apply();
+                p.edit().putString("src", android.text.TextUtils.join(",", l)).apply(); Rotator.clearQueue(getApplicationContext());
             });
             sc.addView(s);
         }
         col.addView(sc);
         LinearLayout lc = card("Or a wallhaven.cc link (overrides topics, leave empty to use topics)");
-        EditText link = field("https://wallhaven.cc/search?q=...", p.getString("url", ""), false);
+        EditText link = field("https://wallhaven.cc/search?q=...", p.getString("url_draft", p.getString("url", "")), false);
         link.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int a, int b2, int c) { } public void onTextChanged(CharSequence s, int a, int b2, int c) { }
-            public void afterTextChanged(android.text.Editable s) { p.edit().putString("url", s.toString().trim()).apply(); }
+            public void afterTextChanged(android.text.Editable s) { p.edit().putString("url_draft", s.toString().trim()).apply(); }
         });
-        lc.addView(link);
+        Button saveLink = button("Save link", true); ((LinearLayout.LayoutParams) saveLink.getLayoutParams()).width = -1; saveLink.getLayoutParams().height = -2;
+        saveLink.setOnClickListener(v -> { p.edit().putString("url", link.getText().toString().trim()).remove("url_draft").apply(); Rotator.clearQueue(getApplicationContext()); status.setText("Link saved."); });
+        lc.addView(link); lc.addView(saveLink);
         lc.addView(text("Minimum resolution for topics (2560x1440 = 2K, 3840x2160 = 4K)", 11, MUT));
         EditText res = field("2560x1440", p.getString("res2", "2560x1440"), false);
         res.addTextChangedListener(new android.text.TextWatcher() {

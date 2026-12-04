@@ -15,6 +15,16 @@ final class Rotator {
 
     /** Pick a picture with the current settings and download it into `dir`. Returns {path, label, resolution}. Blocking. */
     static String[] fetch(Context c, File dir) throws Exception {
+        Exception last = null;
+        for (int i = 0; i < 4; i++) {
+            try { return fetchOnce(c, dir); }
+            catch (TooSmall e) { last = e; if (!prefs(c).getString("url", "").trim().isEmpty()) break; }
+        }
+        throw last;
+    }
+    static final class TooSmall extends IOException { TooSmall(String m) { super(m); } }
+
+    static String[] fetchOnce(Context c, File dir) throws Exception {
         SharedPreferences p = prefs(c);
         String label; String[] pick;
         String link = p.getString("url", "").trim();
@@ -30,7 +40,7 @@ final class Rotator {
             pick = null; String used = "", errs = "";
             boolean cover = profile(c).equals("f"); int[] sz = screen(c);
             for (String src : Sources.enabled(c)) {
-                try { pick = Sources.pick(src, q, cover, sz, minRes); } catch (Exception e) { pick = null; errs += " " + src + ":" + e; }
+                try { pick = Sources.pick(src, q, cover, sz, minRes); } catch (Exception e) { pick = null; errs += " " + src + ":" + e; Sources.failed(src); }
                 if (pick != null) { used = src; break; }
             }
             if (pick == null) throw new IOException("No results for: " + q + " (sources: " + p.getString("src", Sources.DEFAULT) + ")" + errs);
@@ -38,10 +48,18 @@ final class Rotator {
         }
         String url = pick[0];
         dir.mkdirs();
-        File f = new File(dir, System.currentTimeMillis() + url.substring(url.lastIndexOf('.')));
-        try (InputStream in = open(url); OutputStream out = new FileOutputStream(f)) {
+        String ext = url.substring(url.lastIndexOf('.'));
+        if (ext.length() > 5 || ext.contains("/")) ext = ".jpg";
+        File f = new File(dir, System.nanoTime() + ext), part = new File(dir, f.getName() + ".part"); // .part is invisible to the deck until complete
+        try (InputStream in = open(url); OutputStream out = new FileOutputStream(part)) {
             byte[] b = new byte[16384]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n);
-        } catch (Throwable t) { f.delete(); throw t; } // never leave a half-downloaded file behind
+        } catch (Throwable t) { part.delete(); throw t; } // never leave a half-downloaded file behind
+        android.graphics.BitmapFactory.Options bo = new android.graphics.BitmapFactory.Options(); bo.inJustDecodeBounds = true;
+        android.graphics.BitmapFactory.decodeFile(part.getPath(), bo);
+        if (bo.outWidth <= 0 || Math.min(bo.outWidth, bo.outHeight) < 1000 || part.length() < 60 * 1024) { // thumbnail, icon or broken file
+            long len = part.length(); part.delete(); throw new TooSmall("Skipped a small picture (" + bo.outWidth + "x" + bo.outHeight + ", " + len / 1024 + " KB) from " + label);
+        }
+        if (!part.renameTo(f)) { part.delete(); throw new IOException("Cannot store download"); }
         p.edit().putString("lab_" + f.getName(), label + "|" + pick[1]).apply();
         return new String[]{f.getPath(), label, pick[1]};
     }
@@ -57,25 +75,42 @@ final class Rotator {
 
     /** Pictures waiting in the deck, next one first. */
     static File queueDir(Context c) { return new File(c.getFilesDir(), "queue"); }
+    /** Discard prefetched wallpapers when selection settings change. */
+    static void clearQueue(Context c) {
+        File d = queueDir(c); File[] fs = d.listFiles();
+        if (fs == null) return;
+        SharedPreferences.Editor e = prefs(c).edit();
+        for (File f : fs) { e.remove("lab_" + f.getName()); f.delete(); }
+        e.apply();
+    }
     static List<File> queue(Context c) {
-        File[] fs = queueDir(c).listFiles(); if (fs == null) return new ArrayList<>();
+        File[] fs = queueDir(c).listFiles((d, n) -> !n.endsWith(".part")); if (fs == null) return new ArrayList<>();
         Arrays.sort(fs, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
         return new ArrayList<>(Arrays.asList(fs));
     }
-    static synchronized void refillQueue(Context c) {
+    static final Object FILL = new Object();
+    static void refillQueue(Context c) {
+        synchronized (FILL) {
         try {
             if (prefs(c).getBoolean("wifiOnly", false) && ((android.net.ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE)).isActiveNetworkMetered()) return;
-            for (int guard = 0; queue(c).size() < 3 && guard < 5; guard++) fetch(c, queueDir(c));
+            for (int guard = 0; queue(c).size() < 3 && guard < 3; guard++) {
+                int need = 3 - queue(c).size(); Thread[] ts = new Thread[Math.min(2, need)];
+                for (int i = 0; i < ts.length; i++) { ts[i] = new Thread(() -> { try { fetch(c, queueDir(c)); } catch (Throwable ignored) { } }); ts[i].start(); }
+                for (Thread t : ts) t.join();
+            }
         } catch (Throwable ignored) { }
+        }
     }
     /** Throw the next picture of the deck away. */
-    static void skipNext(Context c) {
+    static synchronized void skipNext(Context c) {
         List<File> q = queue(c);
         if (!q.isEmpty()) { prefs(c).edit().remove("lab_" + q.get(0).getName()).apply(); q.get(0).delete(); }
     }
 
     /** Apply the next picture (from the deck when there is one, else download), delete older ones. Blocking: call off the main thread. Returns a status line. */
-    static String run(Context c) {
+    static final Object RUN = new Object();
+    static String run(Context c) { synchronized (RUN) { return run0(c); } }
+    static String run0(Context c) {
         try {
             SharedPreferences p = prefs(c);
             File dir = new File(c.getFilesDir(), "wp"); dir.mkdirs();
@@ -116,7 +151,7 @@ final class Rotator {
         android.graphics.Rect r = c.getSystemService(android.view.WindowManager.class).getMaximumWindowMetrics().getBounds();
         return new int[]{Math.min(r.width(), r.height()), Math.max(r.width(), r.height())};
     }
-    static String mode(Context c, String prof) { return prefs(c).getString("mode_" + prof, "fit"); }
+    static String mode(Context c, String prof) { String m = prefs(c).getString("mode_" + prof, "fit"); return "fill".equals(m) ? "fill" : "fit"; }
 
     /** Apply a downloaded picture to the screen that is active now, using that screen's own mode. */
     static void applyFile(Context c, File f, String prof) throws IOException {
@@ -259,7 +294,7 @@ final class Rotator {
     }
     static InputStream open(String u) throws IOException {
         HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection();
-        h.setRequestProperty("User-Agent", UA); h.setConnectTimeout(15000); h.setReadTimeout(30000);
+        h.setRequestProperty("User-Agent", UA); h.setConnectTimeout(6000); h.setReadTimeout(15000);
         if (h.getResponseCode() != 200) throw new IOException("HTTP " + h.getResponseCode());
         return h.getInputStream();
     }
