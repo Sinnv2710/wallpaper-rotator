@@ -151,7 +151,11 @@ final class Rotator {
         android.graphics.Rect r = c.getSystemService(android.view.WindowManager.class).getMaximumWindowMetrics().getBounds();
         return new int[]{Math.min(r.width(), r.height()), Math.max(r.width(), r.height())};
     }
-    static String mode(Context c, String prof) { String m = prefs(c).getString("mode_" + prof, "fit"); return "fill".equals(m) ? "fill" : "fit"; }
+    static String mode(Context c, String prof) {
+        SharedPreferences p = prefs(c);
+        if (!p.getBoolean("mode_f_fill_v2", false)) p.edit().putString("mode_f", "fill").putBoolean("mode_f_fill_v2", true).apply(); // cover screen: fill by default (Fit left blurred bars, most visible when rotated)
+        String m = p.getString("mode_" + prof, prof.equals("f") ? "fill" : "fit"); return "fill".equals(m) ? "fill" : "fit";
+    }
 
     /** Apply a downloaded picture to the screen that is active now, using that screen's own mode. */
     static void applyFile(Context c, File f, String prof) throws IOException {

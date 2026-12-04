@@ -339,11 +339,11 @@ public class MainActivity extends Activity {
         for (String pf : new String[]{"f", "u"}) {
             final String k = "mode_" + pf; final String nm = pf.equals("u") ? "Inner screen" : "Cover screen";
             Button mb = button("", false); ((LinearLayout.LayoutParams) mb.getLayoutParams()).width = -1; ((LinearLayout.LayoutParams) mb.getLayoutParams()).weight = 0;
-            Runnable lab = () -> mb.setText(nm + ": " + (p.getString(k, "fit").equals("fit") ? "Fit, whole picture with blurred edges" : "Fill, crops to the screen") + " (tap to switch)");
+            Runnable lab = () -> mb.setText(nm + ": " + (p.getString(k, k.equals("mode_f") ? "fill" : "fit").equals("fit") ? "Fit, whole picture with blurred edges" : "Fill, crops to the screen") + " (tap to switch)");
             lab.run(); mb.getLayoutParams().height = -2; mb.setMinHeight(dp(52)); mb.setPadding(dp(10), dp(8), dp(10), dp(8)); sc.addView(mb);
-            mb.setOnClickListener(v -> { p.edit().putString(k, p.getString(k, "fit").equals("fit") ? "fill" : "fit").apply(); lab.run(); });
+            mb.setOnClickListener(v -> { p.edit().putString(k, p.getString(k, k.equals("mode_f") ? "fill" : "fit").equals("fit") ? "fill" : "fit").apply(); lab.run(); });
         }
-        sc.addView(text("The cover screen asks for tall pictures first, so Fit rarely needs blurred edges there.", 11, MUT));
+        sc.addView(text("The cover screen asks for tall pictures first and now defaults to Fill, so no blurred bars there.", 11, MUT));
         col.addView(sc);
         LinearLayout kc = card("Keep this many pictures (starred ones stay forever)");
         EditText keep = field("5", String.valueOf(p.getInt("keep", 5)), true); kc.addView(keep); col.addView(kc);
